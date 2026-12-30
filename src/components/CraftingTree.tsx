@@ -35,6 +35,15 @@ export function CraftingTree(props: Props) {
   const toggle = (node: TreeNode, open: boolean) =>
     setToggled((t) => ({ ...t, [node.path]: open }));
 
+  // Stripes follow the rows as seen on screen, across nesting levels.
+  const striped = new Set<string>();
+  let index = 0;
+  const number = (node: TreeNode, depth: number) => {
+    if (index++ % 2 === 1) striped.add(node.path);
+    if (isOpen(node, depth)) node.children.forEach((child) => number(child, depth + 1));
+  };
+  number(root, 0);
+
   return (
     <section className="tree" aria-label="Recipe tree">
       <div className="tree-tools">
@@ -44,7 +53,7 @@ export function CraftingTree(props: Props) {
         <span className="muted have">Have</span>
       </div>
       <ul>
-        <Branch {...props} node={root} depth={0} isOpen={isOpen} toggle={toggle} />
+        <Branch {...props} node={root} depth={0} striped={striped} isOpen={isOpen} toggle={toggle} />
       </ul>
     </section>
   );
@@ -53,6 +62,8 @@ export function CraftingTree(props: Props) {
 interface BranchProps extends Props {
   node: TreeNode;
   depth: number;
+  /** Paths of the rows with the alternate background. */
+  striped: Set<string>;
   isOpen: (node: TreeNode, depth: number) => boolean;
   toggle: (node: TreeNode, open: boolean) => void;
 }
@@ -83,7 +94,10 @@ function Branch(props: BranchProps) {
 
   return (
     <li>
-      <div className={`row ${statusClass}`}>
+      <div
+        className={`row ${statusClass}${props.striped.has(node.path) ? " striped" : ""}`}
+        style={{ "--depth": depth } as React.CSSProperties}
+      >
         {node.children.length > 0 ? (
           <button
             className="toggle"

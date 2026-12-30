@@ -4,6 +4,7 @@
   --panel: #1e2326;
   --raised: #293034;
   --line: #3a4348;
+  --stripe: #ffffff0a;
   --text: #e6e9ea;
   --muted: #9aa6ac;
   --accent: #d0564a;
@@ -228,11 +229,20 @@ header {
   align-items: center;
   gap: 8px;
   min-height: 34px;
+  /* Undo the nesting indent for the background only, so stripes span the full width. */
+  margin-left: calc(var(--depth) * -25px);
+  padding-left: calc(var(--depth) * 25px);
+  padding-right: 6px;
   border-radius: 4px;
 }
 
+.row.striped,
+.shopping tbody tr:nth-child(even) {
+  background: var(--stripe);
+}
+
 .row:hover {
-  background: var(--panel);
+  background: var(--raised);
 }
 
 .toggle {
@@ -291,6 +301,7 @@ header {
 }
 
 .have {
+  margin-right: 6px;
   width: 64px;
   font-size: 12px;
   text-align: right;
@@ -363,13 +374,12 @@ header {
 
 .shopping th,
 .shopping td {
-  padding: 3px 0 3px 8px;
+  padding: 3px 6px;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
 .shopping th:first-child {
-  padding-left: 0;
   text-align: left;
 }
 

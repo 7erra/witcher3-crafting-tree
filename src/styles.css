@@ -265,6 +265,16 @@ header {
   color: var(--owned);
 }
 
+.row.owned .quantity,
+.row.owned .name {
+  color: var(--owned);
+}
+
+.row.owned .name,
+.shopping .done th {
+  text-decoration: line-through;
+}
+
 .row.ready .status {
   color: var(--ready);
 }
@@ -380,10 +390,6 @@ header {
 
 .shopping .done th,
 .shopping .done td {
-  color: var(--muted);
-}
-
-.shopping .done td:last-child {
   color: var(--owned);
 }
 

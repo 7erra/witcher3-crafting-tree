@@ -169,7 +169,16 @@ header {
   gap: 6px 14px;
 }
 
+/* Keeps the footer at the bottom of the window when the page is short. */
+#root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
 .layout {
+  flex: 1;
+  align-content: start;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 370px;
   gap: 28px;
@@ -315,15 +324,81 @@ header {
   font-weight: 400;
 }
 
-.craftsman {
-  /* Gives way before the name does. */
-  flex: 0 1000 auto;
-  min-width: 0;
-  color: var(--muted);
+.icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.tip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tip::after {
+  content: attr(data-tip);
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 5px);
+  z-index: 1;
+  padding: 3px 8px;
+  color: var(--text);
   font-size: 12px;
+  font-weight: 400;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  box-shadow: 0 4px 12px #0008;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.1s 0.15s;
+}
+
+.tip:hover::after,
+.tip:focus-visible::after {
+  opacity: 1;
+}
+
+.tree-tools .tip {
+  padding: 5px;
+}
+
+.tree-tools .tip::after {
+  right: auto;
+  left: 0;
+}
+
+/* Fixed widths line the icons up in columns. */
+.craftsman,
+.level,
+.picker,
+.status {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  white-space: nowrap;
+}
+
+.craftsman {
+  min-width: 48px;
+  color: var(--muted);
+}
+
+.craftsman .icon {
+  width: 22px;
+  height: 22px;
+}
+
+.level {
+  min-width: 18px;
+  color: var(--muted);
+}
+
+.picker {
+  width: 150px;
 }
 
 .spacer {
@@ -331,8 +406,7 @@ header {
 }
 
 .row select {
-  flex: 0 1 190px;
-  min-width: 60px;
+  width: 100%;
   font-size: 12px;
   color: var(--muted);
   background: transparent;
@@ -345,9 +419,17 @@ header {
 }
 
 .status {
-  flex: none;
-  width: 92px;
-  text-align: right;
+  width: 52px;
+  font-variant-numeric: tabular-nums;
+}
+
+.row.covered .status .icon {
+  opacity: 0.45;
+}
+
+.credit {
+  padding: 0 20px 16px;
+  color: var(--muted);
   font-size: 12px;
 }
 
@@ -406,6 +488,10 @@ header {
 @media (max-width: 1000px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .picker {
+    width: 96px;
   }
 
   .shopping {

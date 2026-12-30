@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { GATHER, isReady, type TreeNode } from "../lib/tree";
 import type { Catalog, Stock } from "../lib/types";
+import { Craftsman, Icon, Level, Tip, ToggleAllIcon, type IconName } from "./Icon";
 import { StockInput } from "./StockInput";
 
 export interface StockProps {
@@ -47,13 +48,34 @@ export function CraftingTree(props: Props) {
   return (
     <section className="tree" aria-label="Recipe tree">
       <div className="tree-tools">
-        <button onClick={() => reset("all")}>Expand all</button>
-        <button onClick={() => reset("none")}>Collapse all</button>
+        <button
+          className="tip"
+          aria-label="Expand all"
+          data-tip="Expand all"
+          onClick={() => reset("all")}
+        >
+          <ToggleAllIcon expand />
+        </button>
+        <button
+          className="tip"
+          aria-label="Collapse all"
+          data-tip="Collapse all"
+          onClick={() => reset("none")}
+        >
+          <ToggleAllIcon expand={false} />
+        </button>
         <span className="spacer" />
         <span className="muted have">Have</span>
       </div>
       <ul>
-        <Branch {...props} node={root} depth={0} striped={striped} isOpen={isOpen} toggle={toggle} />
+        <Branch
+          {...props}
+          node={root}
+          depth={0}
+          striped={striped}
+          isOpen={isOpen}
+          toggle={toggle}
+        />
       </ul>
     </section>
   );
@@ -68,12 +90,34 @@ interface BranchProps extends Props {
   toggle: (node: TreeNode, open: boolean) => void;
 }
 
-function status(node: TreeNode, depth: number): [className: string, label: string] {
-  if (node.covered) return ["covered", "Not needed"];
-  if (node.missing === 0) return ["owned", node.owned > 0 ? "Owned" : "Left over"];
-  if (isReady(node)) return ["ready", "Can craft now"];
-  if (depth === 0) return ["missing", "Missing parts"];
-  return ["missing", `${node.missing} ${node.recipe ? "to craft" : "to find"}`];
+interface Status {
+  className: string;
+  icon: IconName;
+  label: string;
+  count?: number;
+}
+
+function status(node: TreeNode, depth: number): Status {
+  if (node.covered)
+    return {
+      className: "covered",
+      icon: "cancel",
+      label: "Not needed: you own the item it goes into",
+    };
+  if (node.missing === 0)
+    return {
+      className: "owned",
+      icon: "check-mark",
+      label: node.owned > 0 ? "Owned" : "Left over from another craft",
+    };
+  if (isReady(node)) return { className: "ready", icon: "anvil-impact", label: "Can craft now" };
+  if (depth === 0) return { className: "missing", icon: "claw-hammer", label: "Missing parts" };
+  return {
+    className: "missing",
+    icon: node.recipe ? "claw-hammer" : "magnifying-glass",
+    label: `${node.missing} ${node.recipe ? "to craft" : "to find"}`,
+    count: node.missing,
+  };
 }
 
 function Branch(props: BranchProps) {
@@ -82,7 +126,7 @@ function Branch(props: BranchProps) {
   const { recipe } = node;
   const recipes = catalog.recipes[node.item] ?? [];
   const open = node.children.length > 0 && isOpen(node, depth);
-  const [statusClass, statusLabel] = status(node, depth);
+  const state = status(node, depth);
   // Nothing to decide for owned items; the root is always crafted, so it needs real alternatives.
   const showPicker = node.missing > 0 && recipes.length > (depth === 0 ? 1 : 0);
 
@@ -95,7 +139,7 @@ function Branch(props: BranchProps) {
   return (
     <li>
       <div
-        className={`row ${statusClass}${props.striped.has(node.path) ? " striped" : ""}`}
+        className={`row ${state.className}${props.striped.has(node.path) ? " striped" : ""}`}
         style={{ "--depth": depth } as React.CSSProperties}
       >
         {node.children.length > 0 ? (
@@ -112,28 +156,33 @@ function Branch(props: BranchProps) {
         )}
         <span className="quantity">{node.needed}×</span>
         <span className="name">{name}</span>
-        {recipe?.craftsman && (
-          <span className="craftsman">
-            {recipe.craftsman}
-            {recipe.level && `, ${recipe.level}`}
-          </span>
-        )}
         <span className="spacer" />
-        {showPicker && (
-          <select
-            aria-label={`How to get ${name}`}
-            value={recipe?.id ?? GATHER}
-            onChange={(e) => onChoice(node.item, e.target.value)}
-          >
-            {recipes.map((r) => (
-              <option key={r.id} value={r.id}>
-                {recipes.length > 1 ? describe(r.id) : "Craft"}
-              </option>
-            ))}
-            {depth > 0 && <option value={GATHER}>Find or buy</option>}
-          </select>
-        )}
-        <span className="status">{statusLabel}</span>
+        <span className="craftsman">
+          {recipe?.craftsman && <Craftsman name={recipe.craftsman} />}
+        </span>
+        <span className="level">{recipe?.level && <Level name={recipe.level} />}</span>
+        <span className="picker">
+          {showPicker && (
+            <select
+              aria-label={`How to get ${name}`}
+              value={recipe?.id ?? GATHER}
+              onChange={(e) => onChoice(node.item, e.target.value)}
+            >
+              {recipes.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {recipes.length > 1 ? describe(r.id) : "Craft"}
+                </option>
+              ))}
+              {depth > 0 && <option value={GATHER}>Find or buy</option>}
+            </select>
+          )}
+        </span>
+        <span className="status">
+          <Tip label={state.label}>
+            {state.count}
+            <Icon name={state.icon} />
+          </Tip>
+        </span>
         <StockInput
           name={name}
           value={stock[node.item] ?? 0}

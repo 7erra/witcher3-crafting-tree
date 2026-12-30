@@ -159,6 +159,9 @@ function Crafting(props: { catalog: Catalog; settings: Settings; update: Update 
           {...stockProps}
         />
       </main>
+      <footer className="credit">
+        Icons by Lorc, Delapouite and sbed from game-icons.net, CC BY 3.0, recoloured
+      </footer>
     </>
   );
 }

@@ -36,4 +36,13 @@ cargo test -- --include-ignored    # also your installed game and all your saves
 - Only Geralt's own inventory counts, as in the game's crafting menu. The stash does not.
 - No item icons, dismantling, or merchant and diagram locations yet.
 
+## Credits
+
+Icons from [game-icons.net](https://game-icons.net), licensed under
+[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) and recoloured:
+
+- Lorc: broadsword, breastplate, anvil impact, claw hammer, magnifying glass
+- Delapouite: check mark
+- sbed: cancel
+
 The file formats are documented in `src-tauri/src/{bundle,strings,save}.rs`.

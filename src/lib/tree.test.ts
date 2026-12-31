@@ -275,4 +275,15 @@ describe("planCraft", () => {
       { item: "gland", count: 0, find: 2 },
     ]);
   });
+
+  it("does not offer items that are being crafted from the material", () => {
+    // Ingots are made from ore, so taking them apart for ore would go in circles.
+    const p = plan({}, {}, {}, { ore: "ingot" });
+    expect(p.sourceIndex.get("ore")).toEqual([]);
+    expect(p.dismantle).toEqual([]);
+    expect(p.missing.ore).toBe(4);
+    expect(p.sourceIndex.get("ingot")).toHaveLength(1);
+    // Fine again when no ingots have to be made.
+    expect(plan({ ingot: 5 }, {}).sourceIndex.get("ore")).toHaveLength(1);
+  });
 });

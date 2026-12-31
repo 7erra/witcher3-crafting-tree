@@ -84,20 +84,20 @@ function Crafting(props: { catalog: Catalog; settings: Settings; update: Update 
     [settings.useInventory, saves.inventory],
   );
   const { equipped } = saves.inventory;
-  const sourceIndex = useMemo(() => buildSourceIndex(catalog), [catalog]);
+  const index = useMemo(() => buildSourceIndex(catalog), [catalog]);
   const evaluate = useCallback(
     (choices: Choices) => {
       const plan = (sources: ChosenSources, wanted?: WantedSources) =>
-        planCraft(catalog, item, quantity, choices, stock, equipped, sourceIndex, sources, wanted);
+        planCraft(catalog, item, quantity, choices, stock, equipped, index, sources, wanted);
       const result = plan(sources, wanted);
-      const best = plan(allSources(sourceIndex));
+      const best = plan(allSources(index));
       const unobtainable = findUnobtainable(result.root, best.root);
       result.dismantle.forEach((d) => d.find > 0 && unobtainable.resources.add(d.item));
       return { ...result, unobtainable };
     },
-    [catalog, item, quantity, stock, equipped, sourceIndex, sources, wanted],
+    [catalog, item, quantity, stock, equipped, index, sources, wanted],
   );
-  const { root, dismantle, available, unobtainable } = useMemo(
+  const { root, dismantle, available, sourceIndex, unobtainable } = useMemo(
     () => evaluate(choices),
     [evaluate, choices],
   );

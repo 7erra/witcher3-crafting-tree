@@ -40,6 +40,8 @@ export interface Plan {
   dismantle: { item: string; count: number; find: number }[];
   /** Items free to dismantle: neither equipped nor used by the recipe itself. */
   available: Stock;
+  /** What can be dismantled for each material, without the items being crafted from it. */
+  sourceIndex: SourceIndex;
 }
 
 export function chosenRecipe(catalog: Catalog, item: string, choices: Choices): Recipe | undefined {
@@ -180,6 +182,25 @@ export function buildTree(
   return expand(catalog, item, quantity, choices, inventory).root;
 }
 
+/** Leaves out sources that the tree crafts from the very material they would give. */
+function withoutCircular(index: SourceIndex, root: TreeNode): SourceIndex {
+  const circular = new Map<string, Set<string>>();
+  const visit = (node: TreeNode, ancestors: string[]) => {
+    if (node.covered) return;
+    const known = circular.get(node.item) ?? new Set();
+    ancestors.forEach((a) => known.add(a));
+    circular.set(node.item, known);
+    node.children.forEach((child) => visit(child, [...ancestors, node.item]));
+  };
+  visit(root, []);
+  return new Map(
+    [...index].map(([material, sources]) => [
+      material,
+      sources.filter((s) => !circular.get(material)?.has(s.item)),
+    ]),
+  );
+}
+
 /** Like `buildTree`, but also dismantles items from the chosen sources for what is missing. */
 export function planCraft(
   catalog: Catalog,
@@ -193,6 +214,7 @@ export function planCraft(
   wanted: WantedSources = {},
 ): Plan {
   const plain = expand(catalog, item, quantity, choices, inventory);
+  const sourceIndex = withoutCircular(index, plain.root);
   const available: Stock = {};
   for (const [id, left] of plain.stock) {
     const free = left - (equipped[id] ?? 0);
@@ -200,9 +222,9 @@ export function planCraft(
   }
 
   const wantedSource = (material: string) =>
-    index.get(material)?.find((s) => s.item === wanted[material]);
+    sourceIndex.get(material)?.find((s) => s.item === wanted[material]);
   const sources = (material: string) =>
-    (index.get(material) ?? []).filter(
+    (sourceIndex.get(material) ?? []).filter(
       (s) => chosen[material]?.includes(s.item) || s.item === wanted[material],
     );
   const run = (planned: Counts, extend: boolean) =>
@@ -243,7 +265,7 @@ export function planCraft(
   const dismantle = [...new Set([...planned.keys(), ...found.keys()])]
     .map((id) => ({ item: id, count: planned.get(id) ?? 0, find: found.get(id) ?? 0 }))
     .filter(({ count, find }) => count + find > 0);
-  return { root, dismantle, available };
+  return { root, dismantle, available, sourceIndex };
 }
 
 /** The inventory alone does not cover this node. */

@@ -1,6 +1,8 @@
 import type { CSSProperties } from "react";
-import type { ListedSource } from "../lib/dismantle";
-import { Icon, Tip } from "./Icon";
+import { sourceAmounts, type ListedSource } from "../lib/dismantle";
+import type { Plan } from "../lib/tree";
+import { Amounts } from "./Amounts";
+import { Icon } from "./Icon";
 
 /** Row keys below a tree node, used for striping. */
 export const sourceKeys = {
@@ -14,15 +16,16 @@ interface Props {
   depth: number;
   sources: ListedSource[];
   isChosen: (source: string) => boolean;
-  /** How many of an item will be dismantled in total, and how many of those have to be found. */
-  planned: (item: string) => { count: number; find: number };
+  /** How many of the material the inventory lacks. */
+  short: number;
+  dismantle: Plan["dismantle"];
   onChange: (source: string, use: boolean) => void;
   striped: Set<string>;
 }
 
 /** What can be dismantled for a material, laid out like the ingredients next to it. */
 export function SourceRows(props: Props) {
-  const { path, depth, sources, isChosen, planned, onChange, striped } = props;
+  const { path, depth, sources, isChosen, short, dismantle, onChange, striped } = props;
   const row = (key: string, level: number, className = "") => ({
     className: `row source ${className}${striped.has(key) ? " striped" : ""}`,
     style: { "--depth": level } as CSSProperties,
@@ -34,14 +37,13 @@ export function SourceRows(props: Props) {
         <span className="source-icon">
           <Icon name="recycle" />
         </span>
-        <span className="quantity" />
         <span className="name">From dismantling</span>
       </div>
       <ul>
         {sources.map((s) => {
           const use = isChosen(s.item);
-          const { count, find } = planned(s.item);
-          const state = use && find > 0 ? "unobtainable" : s.have > 0 ? "available" : "";
+          const amounts = sourceAmounts(s, short, use, dismantle);
+          const state = use && amounts.missing > 0 ? "unobtainable" : s.have > 0 ? "available" : "";
           return (
             <li key={s.item}>
               <label {...row(sourceKeys.source(path, s.item), depth + 1, state)}>
@@ -52,18 +54,11 @@ export function SourceRows(props: Props) {
                     onChange={(e) => onChange(s.item, e.target.checked)}
                   />
                 </span>
-                <span className="quantity">{use && `${count + find}×`}</span>
-                <span className="name">{s.name}</span>
+                <span className="name">
+                  {s.name} <small>gives {s.yield}</small>
+                </span>
                 <span className="spacer" />
-                <span className="status">
-                  <Tip label={`Gives ${s.yield} each`}>
-                    +{s.yield}
-                    <Icon name="recycle" />
-                  </Tip>
-                </span>
-                <span className="stock fixed" title="Free to dismantle">
-                  {s.have}
-                </span>
+                <Amounts {...amounts} note={`Gives ${s.yield} each`} />
               </label>
             </li>
           );

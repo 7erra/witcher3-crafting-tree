@@ -28,6 +28,7 @@ export interface ShoppingItem {
   needed: number;
   owned: number;
   salvaged: number;
+  expected: number;
   missing: number;
   /** Only needed to dismantle it, so it has no sources of its own to choose from. */
   toDismantle?: boolean;
@@ -246,7 +247,12 @@ export function planCraft(
 }
 
 /** The inventory alone does not cover this node. */
-export const isShort = (node: TreeNode) => node.missing + node.salvaged + node.expected > 0;
+export const isShort = (node: Shortfall) => shortfall(node) > 0;
+
+type Shortfall = Pick<TreeNode, "missing" | "salvaged" | "expected">;
+
+/** How many the inventory lacks before dismantling. */
+export const shortfall = (node: Shortfall) => node.missing + node.salvaged + node.expected;
 
 /** Everything needed to craft this node right now is in the inventory. */
 export function isReady(node: TreeNode): boolean {
@@ -260,7 +266,14 @@ export function isReady(node: TreeNode): boolean {
 export function shoppingList(root: TreeNode, dismantle: Plan["dismantle"] = []): ShoppingItem[] {
   const totals = new Map<string, ShoppingItem>();
   const totalOf = (item: string) => {
-    const total = totals.get(item) ?? { item, needed: 0, owned: 0, salvaged: 0, missing: 0 };
+    const total = totals.get(item) ?? {
+      item,
+      needed: 0,
+      owned: 0,
+      salvaged: 0,
+      expected: 0,
+      missing: 0,
+    };
     totals.set(item, total);
     return total;
   };
@@ -270,7 +283,8 @@ export function shoppingList(root: TreeNode, dismantle: Plan["dismantle"] = []):
     const total = totalOf(node.item);
     total.needed += node.needed;
     total.owned += node.owned + node.spare;
-    total.salvaged += node.salvaged + node.expected;
+    total.salvaged += node.salvaged;
+    total.expected += node.expected;
     total.missing += node.missing;
   };
   visit(root);

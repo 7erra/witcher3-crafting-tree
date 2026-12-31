@@ -9,7 +9,7 @@ compares it with the inventory in your save.
 - Missing materials show what can be dismantled for them. Tick an item to plan it; if you
   do not own it, it is added to what you need to find. Weapons, armor, quest items and books are
   never offered.
-- Quantities can be corrected by hand; clear a field to return to the save's value.
+- Quantities read have/need/missing: 1/3/2 means you have 1, need 3, and 2 are missing.
 
 Game and save files are only ever read, never changed.
 
@@ -45,9 +45,6 @@ cargo test -- --include-ignored    # also your installed game and all your saves
 Icons from [game-icons.net](https://game-icons.net), licensed under
 [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) and recoloured:
 
-- Lorc: broadsword, breastplate, anvil impact, claw hammer, magnifying glass,
-  recycle
-- Delapouite: check mark
-- sbed: cancel
+- Lorc: broadsword, breastplate, recycle
 
 The file formats are documented in `src-tauri/src/{bundle,strings,save}.rs`.

@@ -1,20 +1,15 @@
 import { useEffect, useState } from "react";
 import { listSources, type ListedSource } from "../lib/dismantle";
-import { findNode, isReady, isShort, type Plan, type TreeNode } from "../lib/tree";
+import { findNode, isReady, isShort, shortfall, type Plan, type TreeNode } from "../lib/tree";
 import type { Catalog, Recipe, Stock } from "../lib/types";
-import { Craftsman, Icon, Level, Tip, ToggleAllIcon, type IconName } from "./Icon";
+import { AMOUNTS_TITLE, Amounts, USED_ELSEWHERE } from "./Amounts";
+import { Craftsman, Level, ToggleAllIcon } from "./Icon";
 import { SourceRows, sourceKeys } from "./SourceRows";
 import type { SourceProps } from "./Sources";
-import { StockInput } from "./StockInput";
 
-export interface StockProps {
-  stock: Stock;
-  overrides: Stock;
-  onStockChange: (item: string, value: number | null) => void;
-}
-
-interface Props extends StockProps, SourceProps {
+interface Props extends SourceProps {
   catalog: Catalog;
+  stock: Stock;
   root: TreeNode;
   dismantle: Plan["dismantle"];
   /** Paths of missing rows that cannot be had from the inventory. */
@@ -109,7 +104,7 @@ export function CraftingTree(props: Props) {
           <ToggleAllIcon expand={false} />
         </button>
         <span className="spacer" />
-        <span className="muted have">Have</span>
+        <span className="muted amounts-title">{AMOUNTS_TITLE}</span>
       </div>
       <ul>
         <Branch
@@ -153,46 +148,32 @@ interface BranchProps extends Props {
   optionsOf: (node: TreeNode) => Option[] | null;
 }
 
-interface Status {
-  className: string;
-  icon: IconName;
-  label: string;
-  count?: number;
-}
-
-function status(node: TreeNode, depth: number): Status {
+/** Colour of a row and the explanation in its tooltip. */
+function status(node: TreeNode, depth: number, have: number): { className: string; note?: string } {
   if (node.covered)
-    return {
-      className: "covered",
-      icon: "cancel",
-      label: "Not needed: the item it goes into is already covered",
-    };
+    return { className: "covered", note: "Not needed, the item it goes into is covered" };
   if (!isShort(node))
     return {
       className: "owned",
-      icon: "check-mark",
-      label: node.owned > 0 ? "Owned" : "Left over from another craft",
+      note: node.spare > 0 ? `${node.spare} left over from another craft` : undefined,
     };
   const gained = `${node.salvaged + node.expected} from dismantling`;
-  if (node.missing === 0 && node.expected === 0)
-    return { className: "salvaged", icon: "recycle", label: gained };
-  if (node.missing === 0)
-    return {
-      className: "missing",
-      icon: "recycle",
-      label: `${gained}, once you have found the items`,
-      count: node.expected,
-    };
-  if (isReady(node)) return { className: "ready", icon: "anvil-impact", label: "Can craft now" };
-  if (depth === 0) return { className: "missing", icon: "claw-hammer", label: "Missing parts" };
-  return {
-    className: "missing",
-    icon: node.recipe ? "claw-hammer" : "magnifying-glass",
-    label:
-      `${node.missing} ${node.recipe ? "to craft" : "to find"}` +
-      (node.salvaged + node.expected > 0 ? `, ${gained}` : ""),
-    count: node.missing,
-  };
+  if (node.missing + node.expected === 0) return { className: "salvaged", note: gained };
+  if (node.expected > 0)
+    return { className: "missing", note: `${gained}, once you have the items` };
+  if (isReady(node)) return { className: "ready", note: "Can craft now" };
+  if (node.salvaged > 0) return { className: "missing", note: gained };
+  if (have > node.owned)
+    return { className: "missing", note: depth === 0 ? "Makes new ones" : USED_ELSEWHERE };
+  return { className: "missing" };
+}
+
+/** Amounts of a row; `have` is everything in the inventory. */
+function NodeAmounts({ node, depth, have }: { node: TreeNode; depth: number; have: number }) {
+  const { note } = status(node, depth, have);
+  return (
+    <Amounts have={have} need={node.needed} missing={node.missing + node.expected} note={note} />
+  );
 }
 
 const reachOf = (node: TreeNode, unobtainable: Set<string>) =>
@@ -203,10 +184,11 @@ const reachOf = (node: TreeNode, unobtainable: Set<string>) =>
       : " obtainable";
 
 function Branch(props: BranchProps) {
-  const { node, depth, level, catalog, isOpen, toggle, stock, overrides, onStockChange } = props;
+  const { node, depth, level, catalog, isOpen, toggle, stock } = props;
   const { name } = catalog.items[node.item];
   const { recipe } = node;
-  const state = status(node, depth);
+  const have = stock[node.item] ?? 0;
+  const state = status(node, depth, have);
   const sources = props.sourcesOf(node, depth);
   const expandable = node.children.length > 0 || sources !== null;
   const open = expandable && isOpen(node, depth);
@@ -232,25 +214,13 @@ function Branch(props: BranchProps) {
         ) : (
           <span className="toggle leaf" aria-hidden />
         )}
-        <span className="quantity">{node.needed}×</span>
         <span className="name">{name}</span>
         <span className="spacer" />
         <span className="craftsman">
           {recipe?.craftsman && <Craftsman name={recipe.craftsman} />}
         </span>
         <span className="level">{recipe?.level && <Level name={recipe.level} />}</span>
-        <span className="status">
-          <Tip label={state.label}>
-            {state.count}
-            <Icon name={state.icon} />
-          </Tip>
-        </span>
-        <StockInput
-          name={name}
-          value={stock[node.item] ?? 0}
-          overridden={node.item in overrides}
-          onChange={(v) => onStockChange(node.item, v)}
-        />
+        <NodeAmounts node={node} depth={depth} have={have} />
       </div>
       {open && (
         <ul>
@@ -273,7 +243,8 @@ function Branch(props: BranchProps) {
               path={node.path}
               depth={level + 1}
               isChosen={(source) => props.isChosen(node.item, source)}
-              planned={(id) => props.dismantle.find((d) => d.item === id) ?? { count: 0, find: 0 }}
+              short={shortfall(node)}
+              dismantle={props.dismantle}
               onChange={(source, use) => props.onSourceChange(node.item, source, use)}
               striped={props.striped}
             />
@@ -307,15 +278,13 @@ function RecipeOption(props: BranchProps & { option: Option; index: number }) {
             onChange={() => props.onChoice(node.item, recipe.id)}
           />
         </span>
-        <span className="quantity" />
         <span className="name">Recipe {index + 1}</span>
         <span className="spacer" />
         <span className="craftsman">
           {recipe.craftsman && <Craftsman name={recipe.craftsman} />}
         </span>
         <span className="level">{recipe.level && <Level name={recipe.level} />}</span>
-        <span className="status" />
-        <span className="stock fixed" />
+        <span className="amounts" />
       </label>
       <ul className={chosen ? undefined : "unused"}>
         {children.map((child) => {
@@ -329,7 +298,8 @@ function RecipeOption(props: BranchProps & { option: Option; index: number }) {
                 level={level + 2}
               />
             );
-          const state = status(child, depth + 1);
+          const have = stock[child.item] ?? 0;
+          const state = status(child, depth + 1, have);
           const reach = reachOf(child, unobtainable);
           return (
             <li key={child.path}>
@@ -338,16 +308,9 @@ function RecipeOption(props: BranchProps & { option: Option; index: number }) {
                 style={{ "--depth": level + 2 } as React.CSSProperties}
               >
                 <span className="toggle leaf" aria-hidden />
-                <span className="quantity">{child.needed}×</span>
                 <span className="name">{catalog.items[child.item].name}</span>
                 <span className="spacer" />
-                <span className="status">
-                  <Tip label={state.label}>
-                    {state.count}
-                    <Icon name={state.icon} />
-                  </Tip>
-                </span>
-                <span className="stock fixed">{stock[child.item] ?? 0}</span>
+                <NodeAmounts node={child} depth={depth + 1} have={have} />
               </div>
             </li>
           );

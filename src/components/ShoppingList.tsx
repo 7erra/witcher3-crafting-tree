@@ -1,13 +1,12 @@
 import { useState } from "react";
-import type { Plan, ShoppingItem } from "../lib/tree";
-import type { Catalog } from "../lib/types";
-import type { StockProps } from "./CraftingTree";
-import { Icon, Tip } from "./Icon";
+import { isShort, shortfall, type Plan, type ShoppingItem } from "../lib/tree";
+import type { Catalog, Stock } from "../lib/types";
+import { AMOUNTS_TITLE, Amounts, USED_ELSEWHERE } from "./Amounts";
 import { DismantlePlan, SourcesButton, SourcesList, useSources, type SourceProps } from "./Sources";
-import { StockInput } from "./StockInput";
 
-interface Props extends StockProps, SourceProps {
+interface Props extends SourceProps {
   catalog: Catalog;
+  stock: Stock;
   dismantle: Plan["dismantle"];
   /** Missing resources that cannot be had from the inventory. */
   unobtainable: Set<string>;
@@ -17,7 +16,7 @@ interface Props extends StockProps, SourceProps {
 }
 
 /** Covered by the inventory alone, without dismantling anything. */
-const isDone = (i: ShoppingItem) => i.missing === 0 && i.salvaged === 0;
+const isDone = (i: ShoppingItem) => !isShort(i);
 
 export function ShoppingList(props: Props) {
   const { catalog, items, dismantle, hideComplete, onHideComplete } = props;
@@ -53,9 +52,7 @@ export function ShoppingList(props: Props) {
           <thead>
             <tr>
               <th scope="col">Resource</th>
-              <th scope="col">Need</th>
-              <th scope="col">Have</th>
-              <th scope="col">Missing</th>
+              <th scope="col">{AMOUNTS_TITLE}</th>
             </tr>
           </thead>
           {shown.map((i) => (
@@ -70,8 +67,10 @@ export function ShoppingList(props: Props) {
 
 /** Its own table body, so the sources belong to the row they explain. */
 function ResourceRow(props: Props & { resource: ShoppingItem }) {
-  const { resource, catalog, stock, overrides, onStockChange } = props;
-  const { item, needed, missing, salvaged } = resource;
+  const { resource, catalog, stock } = props;
+  const { item, needed, owned, salvaged, expected } = resource;
+  const have = stock[item] ?? 0;
+  const missing = resource.missing + expected;
   const { name } = catalog.items[item];
   const sources = useSources(catalog, item, !isDone(resource) && !resource.toDismantle, props);
   const [open, setOpen] = useState(false);
@@ -81,7 +80,13 @@ function ResourceRow(props: Props & { resource: ShoppingItem }) {
       ? props.unobtainable.has(item)
         ? "unobtainable"
         : "obtainable"
-      : undefined;
+      : "salvaged";
+  const note =
+    salvaged + expected > 0
+      ? `${salvaged + expected} from dismantling`
+      : missing > 0 && have > owned
+        ? USED_ELSEWHERE
+        : undefined;
   return (
     <tbody className={state}>
       <tr>
@@ -98,33 +103,14 @@ function ResourceRow(props: Props & { resource: ShoppingItem }) {
             )}
           </span>
         </th>
-        <td>{needed}</td>
         <td>
-          <StockInput
-            name={name}
-            value={stock[item] ?? 0}
-            overridden={item in overrides}
-            onChange={(v) => onStockChange(item, v)}
-          />
-        </td>
-        <td>
-          {missing > 0 ? (
-            missing
-          ) : salvaged > 0 ? (
-            <span className="salvaged">
-              <Tip label={`${salvaged} from dismantling`}>
-                <Icon name="recycle" />
-              </Tip>
-            </span>
-          ) : (
-            "✓"
-          )}
+          <Amounts have={have} need={needed} missing={missing} note={note} />
         </td>
       </tr>
       {open && sources.length > 0 && (
         <tr>
-          <td colSpan={4}>
-            <SourcesList {...props} material={item} sources={sources} />
+          <td colSpan={2}>
+            <SourcesList {...props} material={item} short={shortfall(resource)} sources={sources} />
           </td>
         </tr>
       )}

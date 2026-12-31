@@ -1,7 +1,8 @@
 import { useMemo } from "react";
-import { listSources, type SourceIndex } from "../lib/dismantle";
+import { listSources, sourceAmounts, type SourceIndex } from "../lib/dismantle";
 import type { Plan } from "../lib/tree";
 import type { Catalog, Stock } from "../lib/types";
+import { Amounts } from "./Amounts";
 import { Icon } from "./Icon";
 
 export interface SourceProps {
@@ -52,10 +53,14 @@ export function SourcesButton({ name, sources, open, onToggle }: ButtonProps) {
 
 interface ListProps extends SourceProps {
   material: string;
+  /** How many of the material the inventory lacks. */
+  short: number;
   sources: RowSources;
+  dismantle: Plan["dismantle"];
 }
 
-export function SourcesList({ material, sources, isChosen, onSourceChange }: ListProps) {
+export function SourcesList(props: ListProps) {
+  const { material, short, sources, dismantle, isChosen, onSourceChange } = props;
   return (
     <ul className="sources">
       {sources.map((s) => (
@@ -67,11 +72,13 @@ export function SourcesList({ material, sources, isChosen, onSourceChange }: Lis
               onChange={(e) => onSourceChange(material, s.item, e.target.checked)}
             />
             <span>
-              {s.name}
-              <small>
-                have {s.have}, gives {s.yield} each
-              </small>
+              {s.name} <small>gives {s.yield}</small>
             </span>
+            <span className="spacer" />
+            <Amounts
+              {...sourceAmounts(s, short, isChosen(material, s.item), dismantle)}
+              note={`Gives ${s.yield} each`}
+            />
           </label>
         </li>
       ))}

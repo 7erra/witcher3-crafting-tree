@@ -74,14 +74,14 @@ export default function App() {
 
 function Crafting(props: { catalog: Catalog; settings: Settings; update: Update }) {
   const { catalog, settings, update } = props;
-  const { choices, overrides, sources, wanted } = settings;
+  const { choices, sources, wanted } = settings;
   const [quantity, setQuantity] = useState(1);
   const saves = useInventory(settings.savesPath, settings.save);
 
   const item = catalog.recipes[settings.item] ? settings.item : DEFAULTS.item;
   const stock = useMemo<Stock>(
-    () => (settings.useInventory ? { ...saves.inventory.items, ...overrides } : {}),
-    [settings.useInventory, saves.inventory, overrides],
+    () => (settings.useInventory ? saves.inventory.items : {}),
+    [settings.useInventory, saves.inventory],
   );
   const { equipped } = saves.inventory;
   const sourceIndex = useMemo(() => buildSourceIndex(catalog), [catalog]);
@@ -113,18 +113,6 @@ function Crafting(props: { catalog: Catalog; settings: Settings; update: Update 
   }, [evaluate, choices]);
   const shopping = useMemo(() => shoppingList(root, dismantle), [root, dismantle]);
   const { name } = catalog.items[item];
-
-  const stockProps = {
-    stock,
-    overrides: settings.useInventory ? overrides : {},
-    onStockChange: (id: string, value: number | null) => {
-      const next = { ...overrides };
-      if (value === null) delete next[id];
-      else next[id] = value;
-      // Correcting a quantity only makes sense with the inventory switched on.
-      update({ overrides: next, useInventory: true });
-    },
-  };
 
   const sourceProps = {
     sourceIndex,
@@ -160,10 +148,8 @@ function Crafting(props: { catalog: Catalog; settings: Settings; update: Update 
           loaded={saves.loaded}
           error={saves.error}
           useInventory={settings.useInventory}
-          overrideCount={Object.keys(overrides).length}
           onSelect={(save) => update({ save })}
           onUseInventory={(useInventory) => update({ useInventory })}
-          onResetOverrides={() => update({ overrides: {} })}
           onPickFolder={async () => {
             const path = await pickFolder("Choose the save folder (gamesaves)");
             if (path) update({ savesPath: path, save: null });
@@ -194,7 +180,7 @@ function Crafting(props: { catalog: Catalog; settings: Settings; update: Update 
             unobtainable={unobtainable.paths}
             alternative={alternative}
             onChoice={(id, recipe) => update({ choices: { ...choices, [id]: recipe } })}
-            {...stockProps}
+            stock={stock}
             {...sourceProps}
           />
         </div>
@@ -205,13 +191,11 @@ function Crafting(props: { catalog: Catalog; settings: Settings; update: Update 
           dismantle={dismantle}
           hideComplete={settings.hideComplete}
           onHideComplete={(hideComplete) => update({ hideComplete })}
-          {...stockProps}
+          stock={stock}
           {...sourceProps}
         />
       </main>
-      <footer className="credit">
-        Icons by Lorc, Delapouite and sbed from game-icons.net, CC BY 3.0, recoloured
-      </footer>
+      <footer className="credit">Icons by Lorc from game-icons.net, CC BY 3.0, recoloured</footer>
     </>
   );
 }

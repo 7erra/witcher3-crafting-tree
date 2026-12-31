@@ -1,13 +1,11 @@
 import { load } from "@tauri-apps/plugin-store";
-import type { ChosenSources, Choices, Stock, WantedSources } from "./types";
+import type { ChosenSources, Choices, WantedSources } from "./types";
 
 export interface Settings {
   item: string;
   choices: Choices;
   sources: ChosenSources;
   wanted: WantedSources;
-  /** Manual quantities that replace those from the save. */
-  overrides: Stock;
   useInventory: boolean;
   hideComplete: boolean;
   /** Null means "always the newest". */
@@ -21,7 +19,6 @@ export const DEFAULTS: Settings = {
   choices: {},
   sources: {},
   wanted: {},
-  overrides: {},
   useInventory: true,
   hideComplete: false,
   save: null,

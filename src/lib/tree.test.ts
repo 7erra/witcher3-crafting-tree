@@ -65,7 +65,7 @@ describe("buildTree", () => {
   it("drops the whole subtree of an owned intermediate", () => {
     const tree = buildTree(game, "armor2", 1, {}, { armor1: 1 });
     expect(shoppingList(tree)).toEqual([
-      { item: "mineral", needed: 40, owned: 0, salvaged: 0, missing: 40 },
+      { item: "mineral", needed: 40, owned: 0, salvaged: 0, expected: 0, missing: 40 },
     ]);
     expect(tree.children[0]).toMatchObject({ owned: 1, missing: 0, covered: false });
     // Still shown for reference, with the full amounts.

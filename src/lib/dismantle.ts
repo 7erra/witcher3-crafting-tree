@@ -1,3 +1,4 @@
+import type { Plan } from "./tree";
 import type { Catalog, ChosenSources, Stock } from "./types";
 
 export interface Source {
@@ -52,4 +53,18 @@ export function listSources(catalog: Catalog, sources: Source[], available: Stoc
 /** Every source of every material, as if the player had ticked them all. */
 export function allSources(index: SourceIndex): ChosenSources {
   return Object.fromEntries([...index].map(([m, sources]) => [m, sources.map((s) => s.item)]));
+}
+
+/** How many of a source it takes to cover `short` of its material; as planned if it is chosen. */
+export function sourceAmounts(
+  source: ListedSource,
+  short: number,
+  chosen: boolean,
+  dismantle: Plan["dismantle"],
+) {
+  const { have } = source;
+  const plan = dismantle.find((d) => d.item === source.item) ?? { count: 0, find: 0 };
+  if (chosen) return { have, need: plan.count + plan.find, missing: plan.find };
+  const need = Math.ceil(short / source.yield);
+  return { have, need, missing: Math.max(0, need - have) };
 }

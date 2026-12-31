@@ -7,10 +7,8 @@ interface Props {
   loaded: SaveInfo | null;
   error: string | null;
   useInventory: boolean;
-  overrideCount: number;
   onSelect: (name: string | null) => void;
   onUseInventory: (use: boolean) => void;
-  onResetOverrides: () => void;
   onPickFolder: () => void;
 }
 
@@ -23,7 +21,7 @@ const label = (save: SaveInfo) => {
 };
 
 export function InventoryBar(props: Props) {
-  const { saves, selected, loaded, error, useInventory, overrideCount } = props;
+  const { saves, selected, loaded, error, useInventory } = props;
   return (
     <div className="inventory">
       <label className="check">
@@ -51,16 +49,11 @@ export function InventoryBar(props: Props) {
       )}
       {error ? (
         <span className="error" role="alert">
-          {error}. You can still enter quantities by hand.{" "}
+          {error}.{" "}
           <button onClick={props.onPickFolder}>Choose save folder</button>
         </span>
       ) : (
         loaded && <span className="muted">Read from save of {formatDate(loaded.modified)}</span>
-      )}
-      {overrideCount > 0 && (
-        <button onClick={props.onResetOverrides}>
-          Reset {overrideCount} manual {overrideCount === 1 ? "correction" : "corrections"}
-        </button>
       )}
     </div>
   );

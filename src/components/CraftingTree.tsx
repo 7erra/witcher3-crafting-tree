@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { listSources, type ListedSource } from "../lib/dismantle";
-import { GATHER, isReady, type Plan, type TreeNode } from "../lib/tree";
-import type { Catalog, Stock } from "../lib/types";
+import { findNode, isReady, type Plan, type TreeNode } from "../lib/tree";
+import type { Catalog, Recipe, Stock } from "../lib/types";
 import { Craftsman, Icon, Level, Tip, ToggleAllIcon, type IconName } from "./Icon";
 import { SourceRows, sourceKeys } from "./SourceRows";
 import type { SourceProps } from "./Sources";
@@ -19,8 +19,12 @@ interface Props extends StockProps, SourceProps {
   dismantle: Plan["dismantle"];
   /** Paths of missing rows that cannot be had from the inventory. */
   unobtainable: Set<string>;
+  /** The same tree if another recipe was chosen for an item. */
+  alternative: (item: string, recipe: string) => Pick<Props, "root" | "unobtainable">;
   onChoice: (item: string, recipe: string) => void;
 }
+
+const optionKey = (node: TreeNode, recipe: Recipe) => `${node.path}/recipe/${recipe.id}`;
 
 type Mode = "auto" | "all" | "none";
 
@@ -47,6 +51,18 @@ export function CraftingTree(props: Props) {
     return sources.length > 0 ? sources : null;
   };
 
+  const optionsOf = (node: TreeNode): Option[] | null => {
+    const recipes = catalog.recipes[node.item] ?? [];
+    // Nothing to decide for owned items.
+    if (!node.recipe || node.missing === 0 || recipes.length < 2) return null;
+    return recipes.map((recipe) => {
+      const chosen = recipe.id === node.recipe!.id;
+      const plan = chosen ? props : props.alternative(node.item, recipe.id);
+      const children = (chosen ? node : findNode(plan.root, node.path))?.children ?? [];
+      return { recipe, chosen, children, unobtainable: plan.unobtainable };
+    });
+  };
+
   // Stripes follow the rows as seen on screen, across nesting levels.
   const striped = new Set<string>();
   let index = 0;
@@ -57,7 +73,14 @@ export function CraftingTree(props: Props) {
     const { path } = node;
     count(path);
     if (!isOpen(node, depth)) return;
-    node.children.forEach((child) => number(child, depth + 1));
+    const options = optionsOf(node);
+    if (!options) node.children.forEach((child) => number(child, depth + 1));
+    options?.forEach(({ recipe, chosen, children }) => {
+      const key = optionKey(node, recipe);
+      count(key);
+      if (chosen) children.forEach((child) => number(child, depth + 1));
+      else children.forEach((child) => count(`${key}${child.path}`));
+    });
     const sources = sourcesOf(node, depth);
     if (sources) {
       count(sourceKeys.title(path));
@@ -93,25 +116,41 @@ export function CraftingTree(props: Props) {
           {...props}
           node={root}
           depth={0}
+          level={0}
           striped={striped}
           isOpen={isOpen}
           toggle={toggle}
           sourcesOf={sourcesOf}
+          optionsOf={optionsOf}
         />
       </ul>
     </section>
   );
 }
 
+/** One of several recipes for an item. */
+interface Option {
+  recipe: Recipe;
+  chosen: boolean;
+  /** Its ingredients, as they would be if it was chosen. */
+  children: TreeNode[];
+  unobtainable: Set<string>;
+}
+
 interface BranchProps extends Props {
   node: TreeNode;
+  /** Crafting steps below the root. */
   depth: number;
+  /** Indentation, which also counts the rows for recipe options. */
+  level: number;
   /** Paths of the rows with the alternate background. */
   striped: Set<string>;
   isOpen: (node: TreeNode, depth: number) => boolean;
   toggle: (path: string, open: boolean) => void;
   /** What can be dismantled for a node, or null when there is nothing to offer. */
   sourcesOf: (node: TreeNode, depth: number) => ListedSource[] | null;
+  /** The recipes to choose from, or null when there is nothing to decide. */
+  optionsOf: (node: TreeNode) => Option[] | null;
 }
 
 interface Status {
@@ -149,33 +188,26 @@ function status(node: TreeNode, depth: number): Status {
   };
 }
 
+const reachOf = (node: TreeNode, unobtainable: Set<string>) =>
+  node.missing === 0 ? "" : unobtainable.has(node.path) ? " unobtainable" : " obtainable";
+
 function Branch(props: BranchProps) {
-  const { node, depth, catalog, isOpen, toggle, stock, overrides, onStockChange, onChoice } = props;
+  const { node, depth, level, catalog, isOpen, toggle, stock, overrides, onStockChange } = props;
   const { name } = catalog.items[node.item];
   const { recipe } = node;
-  const recipes = catalog.recipes[node.item] ?? [];
   const state = status(node, depth);
-  // Nothing to decide for owned items; the root is always crafted, so it needs real alternatives.
-  const showPicker = node.missing > 0 && recipes.length > (depth === 0 ? 1 : 0);
-
   const sources = props.sourcesOf(node, depth);
   const expandable = node.children.length > 0 || sources !== null;
   const open = expandable && isOpen(node, depth);
+  const options = open ? props.optionsOf(node) : null;
 
-  const reach =
-    node.missing === 0 ? "" : props.unobtainable.has(node.path) ? " unobtainable" : " obtainable";
-
-  const describe = (id: string) =>
-    recipes
-      .find((r) => r.id === id)!
-      .ingredients.map((i) => `${i.quantity} ${catalog.items[i.item].name}`)
-      .join(" + ");
+  const reach = reachOf(node, props.unobtainable);
 
   return (
     <li>
       <div
         className={`row ${state.className}${reach}${props.striped.has(node.path) ? " striped" : ""}`}
-        style={{ "--depth": depth } as React.CSSProperties}
+        style={{ "--depth": level } as React.CSSProperties}
       >
         {expandable ? (
           <button
@@ -196,22 +228,6 @@ function Branch(props: BranchProps) {
           {recipe?.craftsman && <Craftsman name={recipe.craftsman} />}
         </span>
         <span className="level">{recipe?.level && <Level name={recipe.level} />}</span>
-        <span className="picker">
-          {showPicker && (
-            <select
-              aria-label={`How to get ${name}`}
-              value={recipe?.id ?? GATHER}
-              onChange={(e) => onChoice(node.item, e.target.value)}
-            >
-              {recipes.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {recipes.length > 1 ? describe(r.id) : "Craft"}
-                </option>
-              ))}
-              {depth > 0 && <option value={GATHER}>Find or buy</option>}
-            </select>
-          )}
-        </span>
         <span className="status">
           <Tip label={state.label}>
             {state.count}
@@ -227,14 +243,24 @@ function Branch(props: BranchProps) {
       </div>
       {open && (
         <ul>
-          {node.children.map((child) => (
-            <Branch {...props} key={child.path} node={child} depth={depth + 1} />
-          ))}
+          {options
+            ? options.map((option, i) => (
+                <RecipeOption {...props} key={option.recipe.id} option={option} index={i} />
+              ))
+            : node.children.map((child) => (
+                <Branch
+                  {...props}
+                  key={child.path}
+                  node={child}
+                  depth={depth + 1}
+                  level={level + 1}
+                />
+              ))}
           {sources && (
             <SourceRows
               sources={sources}
               path={node.path}
-              depth={depth + 1}
+              depth={level + 1}
               chosen={props.chosenSources[node.item] ?? []}
               planned={(id) => props.dismantle.find((d) => d.item === id)?.count ?? 0}
               onChange={(source, use) => props.onSourceChange(node.item, source, use)}
@@ -243,6 +269,77 @@ function Branch(props: BranchProps) {
           )}
         </ul>
       )}
+    </li>
+  );
+}
+
+function RecipeOption(props: BranchProps & { option: Option; index: number }) {
+  const { node, depth, level, option, index, striped, catalog, stock } = props;
+  const { recipe, chosen, children, unobtainable } = option;
+  const key = optionKey(node, recipe);
+  const blocked = children.some((c) => c.missing > 0 && unobtainable.has(c.path));
+  const rowClass = (id: string, rest: string) => `row ${rest}${striped.has(id) ? " striped" : ""}`;
+
+  return (
+    <li>
+      <label
+        className={rowClass(key, blocked ? "option unobtainable" : "option obtainable")}
+        style={{ "--depth": level + 1 } as React.CSSProperties}
+      >
+        <span className="source-check">
+          <input
+            type="radio"
+            name={node.path}
+            checked={chosen}
+            onChange={() => props.onChoice(node.item, recipe.id)}
+          />
+        </span>
+        <span className="quantity" />
+        <span className="name">Recipe {index + 1}</span>
+        <span className="spacer" />
+        <span className="craftsman">
+          {recipe.craftsman && <Craftsman name={recipe.craftsman} />}
+        </span>
+        <span className="level">{recipe.level && <Level name={recipe.level} />}</span>
+        <span className="status" />
+        <span className="stock fixed" />
+      </label>
+      <ul className={chosen ? undefined : "unused"}>
+        {children.map((child) => {
+          if (chosen)
+            return (
+              <Branch
+                {...props}
+                key={child.path}
+                node={child}
+                depth={depth + 1}
+                level={level + 2}
+              />
+            );
+          const state = status(child, depth + 1);
+          const reach = reachOf(child, unobtainable);
+          return (
+            <li key={child.path}>
+              <div
+                className={rowClass(`${key}${child.path}`, `${state.className}${reach}`)}
+                style={{ "--depth": level + 2 } as React.CSSProperties}
+              >
+                <span className="toggle leaf" aria-hidden />
+                <span className="quantity">{child.needed}×</span>
+                <span className="name">{catalog.items[child.item].name}</span>
+                <span className="spacer" />
+                <span className="status">
+                  <Tip label={state.label}>
+                    {state.count}
+                    <Icon name={state.icon} />
+                  </Tip>
+                </span>
+                <span className="stock fixed">{stock[child.item] ?? 0}</span>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
     </li>
   );
 }

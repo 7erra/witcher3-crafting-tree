@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { allSources, sourceIndex, listSources } from "./dismantle";
-import { GATHER, buildTree, findUnobtainable, isReady, planCraft, shoppingList } from "./tree";
+import { buildTree, findUnobtainable, isReady, planCraft, shoppingList } from "./tree";
 import type { Catalog, ChosenSources, Choices, Stock } from "./types";
 
 type Def = [id: string, output: number, parts: Record<string, number>];
@@ -82,12 +82,10 @@ describe("buildTree", () => {
 
   it("always crafts the root", () => {
     expect(missing("plate", { plate: 5 })).toEqual({ mineral: 20 });
-    expect(missing("plate", {}, { plate: GATHER })).toEqual({ mineral: 20 });
   });
 
-  it("follows the chosen recipe or stops at gathered items", () => {
+  it("follows the chosen recipe and ignores unknown ones", () => {
     expect(missing("plate", {}, { ingot: "fromOre" })).toEqual({ ore: 4 });
-    expect(missing("plate", {}, { ingot: GATHER })).toEqual({ ingot: 2 });
     expect(missing("plate", {}, { ingot: "removed by a patch" })).toEqual({ mineral: 20 });
   });
 

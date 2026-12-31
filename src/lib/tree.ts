@@ -1,9 +1,6 @@
 import type { SourceIndex } from "./dismantle";
 import type { Catalog, ChosenSources, Choices, Recipe, Stock } from "./types";
 
-/** Recipe choice meaning "find or buy it instead of crafting it". */
-export const GATHER = "gather";
-
 export interface TreeNode {
   /** Position in the tree; unique and stable while the recipes stay the same. */
   path: string;
@@ -42,7 +39,6 @@ export interface Plan {
 
 export function chosenRecipe(catalog: Catalog, item: string, choices: Choices): Recipe | undefined {
   const choice = choices[item];
-  if (choice === GATHER) return undefined;
   const recipes = catalog.recipes[item];
   return recipes?.find((r) => r.id === choice) ?? recipes?.[0];
 }
@@ -114,9 +110,7 @@ function expand(
     const missing = covered ? 0 : needed - spare - owned - salvaged;
 
     // Recipes can be circular; stop where an item would need itself.
-    const recipe = ancestors.includes(id)
-      ? undefined
-      : chosenRecipe(catalog, id, isRoot && choices[id] === GATHER ? {} : choices);
+    const recipe = ancestors.includes(id) ? undefined : chosenRecipe(catalog, id, choices);
     const childrenCovered = covered || missing === 0;
     // Covered nodes still show what the full recipe would take.
     const crafts = recipe ? Math.ceil((childrenCovered ? needed : missing) / recipe.output) : 0;
@@ -275,4 +269,10 @@ export function findUnobtainable(root: TreeNode, best: TreeNode): Unobtainable {
   };
   collect(root);
   return result;
+}
+
+export function findNode(root: TreeNode, path: string): TreeNode | undefined {
+  if (root.path === path) return root;
+  const child = root.children.find((c) => path === c.path || path.startsWith(`${c.path}/`));
+  return child && findNode(child, path);
 }

@@ -70,7 +70,8 @@ select:hover:enabled {
   outline-offset: 1px;
 }
 
-input[type="checkbox"] {
+input[type="checkbox"],
+input[type="radio"] {
   margin: 0;
   accent-color: var(--accent);
 }
@@ -329,6 +330,11 @@ header {
   color: var(--owned);
 }
 
+/* Ingredients of a recipe that is not chosen. */
+.unused .row > * {
+  opacity: 0.55;
+}
+
 label.row {
   cursor: pointer;
 }
@@ -444,7 +450,6 @@ label.row {
 /* Fixed widths line the icons up in columns. */
 .craftsman,
 .level,
-.picker,
 .status {
   flex: none;
   display: flex;
@@ -467,25 +472,8 @@ label.row {
   color: var(--muted);
 }
 
-.picker {
-  width: 150px;
-}
-
 .spacer {
   flex: 1;
-}
-
-.row select {
-  width: 100%;
-  font-size: 12px;
-  color: var(--muted);
-  background: transparent;
-  text-overflow: ellipsis;
-}
-
-.row option {
-  color: var(--text);
-  background: var(--raised);
 }
 
 .status {
@@ -621,10 +609,6 @@ label.row {
 @media (max-width: 1000px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .picker {
-    width: 96px;
   }
 
   .shopping {

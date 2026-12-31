@@ -8,7 +8,7 @@ import { ShoppingList } from "./components/ShoppingList";
 import { allSources, sourceIndex as buildSourceIndex } from "./lib/dismantle";
 import { DEFAULTS, loadSettings, saveSettings, type Settings } from "./lib/settings";
 import { findUnobtainable, planCraft, shoppingList } from "./lib/tree";
-import type { Catalog, Stock } from "./lib/types";
+import type { Catalog, ChosenSources, Choices, Stock } from "./lib/types";
 import { useInventory } from "./useInventory";
 
 type Update = (patch: Partial<Settings>) => void;
@@ -85,15 +85,30 @@ function Crafting(props: { catalog: Catalog; settings: Settings; update: Update 
   );
   const { equipped } = saves.inventory;
   const sourceIndex = useMemo(() => buildSourceIndex(catalog), [catalog]);
-  const { root, dismantle, available } = useMemo(
-    () => planCraft(catalog, item, quantity, choices, stock, equipped, sourceIndex, sources),
-    [catalog, item, quantity, choices, stock, equipped, sourceIndex, sources],
+  const evaluate = useCallback(
+    (choices: Choices) => {
+      const plan = (sources: ChosenSources) =>
+        planCraft(catalog, item, quantity, choices, stock, equipped, sourceIndex, sources);
+      const result = plan(sources);
+      const best = plan(allSources(sourceIndex));
+      return { ...result, unobtainable: findUnobtainable(result.root, best.root) };
+    },
+    [catalog, item, quantity, stock, equipped, sourceIndex, sources],
   );
-  const best = useMemo(() => {
-    const every = allSources(sourceIndex);
-    return planCraft(catalog, item, quantity, choices, stock, equipped, sourceIndex, every).root;
-  }, [catalog, item, quantity, choices, stock, equipped, sourceIndex]);
-  const unobtainable = useMemo(() => findUnobtainable(root, best), [root, best]);
+  const { root, dismantle, available, unobtainable } = useMemo(
+    () => evaluate(choices),
+    [evaluate, choices],
+  );
+  // What the tree would be with another recipe, worked out only for the rows that show it.
+  const alternative = useMemo(() => {
+    const known = new Map<string, ReturnType<typeof evaluate>>();
+    return (id: string, recipe: string) => {
+      const key = `${id}|${recipe}`;
+      const result = known.get(key) ?? evaluate({ ...choices, [id]: recipe });
+      known.set(key, result);
+      return { root: result.root, unobtainable: result.unobtainable.paths };
+    };
+  }, [evaluate, choices]);
   const shopping = useMemo(() => shoppingList(root), [root]);
   const { name } = catalog.items[item];
 
@@ -167,6 +182,7 @@ function Crafting(props: { catalog: Catalog; settings: Settings; update: Update 
             root={root}
             dismantle={dismantle}
             unobtainable={unobtainable.paths}
+            alternative={alternative}
             onChoice={(id, recipe) => update({ choices: { ...choices, [id]: recipe } })}
             {...stockProps}
             {...sourceProps}

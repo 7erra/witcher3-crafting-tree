@@ -30,7 +30,7 @@ export interface Catalog {
 /** Item id -> quantity. */
 export type Stock = Record<string, number>;
 
-/** Item id -> recipe id, or GATHER to treat the item as a basic resource. */
+/** Item id -> recipe id, for items with several recipes. */
 export type Choices = Record<string, string>;
 
 /** Material -> items the player agreed to dismantle for it. */

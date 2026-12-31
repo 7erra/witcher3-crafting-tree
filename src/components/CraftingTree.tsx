@@ -41,7 +41,7 @@ export function CraftingTree(props: Props) {
   const toggle = (path: string, open: boolean) => setToggled((t) => ({ ...t, [path]: open }));
 
   const sourcesOf = (node: TreeNode, depth: number) => {
-    if (depth === 0 || !isShort(node)) return null;
+    if (depth === 0 || node.covered) return null;
     const sources = listSources(catalog, sourceIndex.get(node.item) ?? [], available);
     return sources.length > 0 ? sources : null;
   };

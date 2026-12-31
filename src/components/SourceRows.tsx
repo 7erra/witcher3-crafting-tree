@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { sourceAmounts, type ListedSource } from "../lib/dismantle";
+import { sourceAmounts, sourceNote, type ListedSource } from "../lib/dismantle";
 import type { Plan } from "../lib/tree";
 import { Amounts } from "./Amounts";
 import { Icon } from "./Icon";
@@ -58,7 +58,7 @@ export function SourceRows(props: Props) {
                   {s.name} <small>gives {s.yield}</small>
                 </span>
                 <span className="spacer" />
-                <Amounts {...amounts} note={`Gives ${s.yield} each`} />
+                <Amounts {...amounts} note={sourceNote(s, short)} />
               </label>
             </li>
           );

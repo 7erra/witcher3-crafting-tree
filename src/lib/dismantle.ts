@@ -68,3 +68,6 @@ export function sourceAmounts(
   const need = Math.ceil(short / source.yield);
   return { have, need, missing: Math.max(0, need - have) };
 }
+
+export const sourceNote = (source: ListedSource, short: number) =>
+  `Gives ${source.yield} each${short === 0 ? "\nNot needed, you have enough" : ""}`;

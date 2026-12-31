@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { listSources, sourceAmounts, type SourceIndex } from "../lib/dismantle";
+import { listSources, sourceAmounts, sourceNote, type SourceIndex } from "../lib/dismantle";
 import type { Plan } from "../lib/tree";
 import type { Catalog, Stock } from "../lib/types";
 import { Amounts } from "./Amounts";
@@ -77,7 +77,7 @@ export function SourcesList(props: ListProps) {
             <span className="spacer" />
             <Amounts
               {...sourceAmounts(s, short, isChosen(material, s.item), dismantle)}
-              note={`Gives ${s.yield} each`}
+              note={sourceNote(s, short)}
             />
           </label>
         </li>

@@ -16,7 +16,10 @@ const formatDate = (ms: number) =>
   new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 const label = (save: SaveInfo) => {
-  const kind = save.name.split("_")[0].replace(/(?!^)([A-Z])/g, " $1").toLowerCase();
+  const kind = save.name
+    .split("_")[0]
+    .replace(/(?!^)([A-Z])/g, " $1")
+    .toLowerCase();
   return `${formatDate(save.modified)}, ${kind}`;
 };
 
@@ -49,8 +52,7 @@ export function InventoryBar(props: Props) {
       )}
       {error ? (
         <span className="error" role="alert">
-          {error}.{" "}
-          <button onClick={props.onPickFolder}>Choose save folder</button>
+          {error}. <button onClick={props.onPickFolder}>Choose save folder</button>
         </span>
       ) : (
         loaded && <span className="muted">Read from save of {formatDate(loaded.modified)}</span>

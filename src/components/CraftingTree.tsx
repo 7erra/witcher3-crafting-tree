@@ -4,8 +4,8 @@ import { findNode, isReady, isShort, shortfall, type Plan, type TreeNode } from 
 import type { Catalog, Recipe, Stock } from "../lib/types";
 import { AMOUNTS_TITLE, Amounts, USED_ELSEWHERE } from "./Amounts";
 import { Craftsman, Level, ToggleAllIcon } from "./Icon";
-import { SourceRows, sourceKeys } from "./SourceRows";
-import type { SourceProps } from "./Sources";
+import { SourceRows, sourceKeys, type SourceProps } from "./SourceRows";
+import { Toggle } from "./Toggle";
 
 interface Props extends SourceProps {
   catalog: Catalog;
@@ -202,18 +202,11 @@ function Branch(props: BranchProps) {
         className={`row ${state.className}${reach}${props.striped.has(node.path) ? " striped" : ""}`}
         style={{ "--depth": level } as React.CSSProperties}
       >
-        {expandable ? (
-          <button
-            className="toggle"
-            aria-expanded={open}
-            aria-label={`${open ? "Collapse" : "Expand"} ${name}`}
-            onClick={() => toggle(node.path, !open)}
-          >
-            <span aria-hidden>{open ? "−" : "+"}</span>
-          </button>
-        ) : (
-          <span className="toggle leaf" aria-hidden />
-        )}
+        <Toggle
+          name={name}
+          open={expandable ? open : null}
+          onToggle={() => toggle(node.path, !open)}
+        />
         <span className="name">{name}</span>
         <span className="spacer" />
         <span className="craftsman">

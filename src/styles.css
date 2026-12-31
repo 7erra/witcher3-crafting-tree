@@ -186,7 +186,7 @@ header {
   flex: 1;
   align-content: start;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 370px;
+  grid-template-columns: minmax(0, 1fr) 410px;
   gap: 28px;
   align-items: start;
   padding: 20px;
@@ -253,8 +253,7 @@ header {
   border-radius: 4px;
 }
 
-.row.striped,
-.shopping tbody:nth-of-type(even) {
+.row.striped {
   background: var(--stripe);
 }
 
@@ -296,15 +295,13 @@ header {
   color: var(--owned);
 }
 
-.row.owned .name,
-.shopping .done .resource-name {
+.row.owned .name {
   text-decoration: line-through;
 }
 
 .row.salvaged .amounts,
 .row.salvaged .name,
-.row.salvaged .leaf,
-.shopping .salvaged {
+.row.salvaged .leaf {
   color: var(--salvaged);
 }
 
@@ -317,8 +314,7 @@ header {
   color: var(--salvaged);
 }
 
-.row.source.available,
-.sources .available {
+.row.source.available {
   color: var(--owned);
 }
 
@@ -341,19 +337,12 @@ label.row {
 
 .row.unobtainable .amounts,
 .row.unobtainable .name,
-.row.unobtainable .leaf,
-.shopping .unobtainable .resource-name,
-.shopping .unobtainable .amounts {
+.row.unobtainable .leaf {
   color: var(--unobtainable);
 }
 
 .to-find {
   color: var(--unobtainable);
-}
-
-.shopping .obtainable .resource-name,
-.shopping .obtainable .amounts {
-  color: var(--missing);
 }
 
 .row.ready .amounts {
@@ -464,56 +453,6 @@ label.row {
   flex: 1;
 }
 
-.dismantle {
-  padding: 3px;
-  color: var(--muted);
-  background: none;
-  border-color: transparent;
-}
-
-.dismantle.available {
-  color: var(--salvaged);
-}
-
-.dismantle[aria-expanded="true"] {
-  background: var(--raised);
-  border-color: var(--line);
-}
-
-.resource {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-/* Left-hand buttons: grow the tooltip to the right, inside the panel. */
-.resource .tip::after {
-  right: auto;
-  left: 0;
-}
-
-.sources {
-  display: grid;
-  gap: 6px;
-  margin: 2px 0 8px;
-  padding: 8px 12px;
-  text-align: left;
-  font-weight: 400;
-  color: var(--text);
-  border-left: 2px solid var(--salvaged);
-  background: var(--stripe);
-}
-
-.sources .check {
-  display: flex;
-}
-
-.shopping .sources .amounts {
-  min-width: 0;
-  color: inherit;
-}
-
-.sources small,
 .source small {
   margin-left: 4px;
   color: var(--muted);
@@ -550,39 +489,14 @@ label.row {
   border-radius: 6px;
 }
 
-.shopping table {
-  width: 100%;
-  border-collapse: collapse;
+.shopping-tools {
+  display: flex;
+  align-items: end;
 }
 
-.shopping th,
-.shopping td {
-  padding: 3px 6px;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.shopping th:first-child {
-  text-align: left;
-}
-
-.shopping thead th {
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 400;
-}
-
-.shopping tbody th {
-  font-weight: 400;
-}
-
-.shopping td {
-  font-weight: 600;
-}
-
-.shopping .done th,
-.shopping .done td {
-  color: var(--owned);
+/* Leaves long names more room in the narrow pane. */
+.shopping .amounts {
+  min-width: 0;
 }
 
 @media (max-width: 1000px) {

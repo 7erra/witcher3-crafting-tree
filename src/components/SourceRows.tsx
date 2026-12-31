@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
-import { sourceAmounts, sourceNote, type ListedSource } from "../lib/dismantle";
+import { sourceAmounts, sourceNote, type ListedSource, type SourceIndex } from "../lib/dismantle";
 import type { Plan } from "../lib/tree";
+import type { Stock } from "../lib/types";
 import { Amounts } from "./Amounts";
 import { Icon } from "./Icon";
 
@@ -9,6 +10,14 @@ export const sourceKeys = {
   title: (path: string) => `${path}/sources`,
   source: (path: string, item: string) => `${path}/sources/${item}`,
 };
+
+/** What rows need to offer dismantling. */
+export interface SourceProps {
+  sourceIndex: SourceIndex;
+  available: Stock;
+  isChosen: (material: string, source: string) => boolean;
+  onSourceChange: (material: string, source: string, use: boolean) => void;
+}
 
 interface Props {
   path: string;

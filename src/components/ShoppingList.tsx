@@ -1,8 +1,11 @@
 import { useState } from "react";
+import { listSources } from "../lib/dismantle";
 import { isShort, shortfall, type Plan, type ShoppingItem } from "../lib/tree";
 import type { Catalog, Stock } from "../lib/types";
 import { AMOUNTS_TITLE, Amounts, USED_ELSEWHERE } from "./Amounts";
-import { DismantlePlan, SourcesButton, SourcesList, useSources, type SourceProps } from "./Sources";
+import { DismantlePlan } from "./DismantlePlan";
+import { SourceRows, sourceKeys, type SourceProps } from "./SourceRows";
+import { Toggle } from "./Toggle";
 
 interface Props extends SourceProps {
   catalog: Catalog;
@@ -15,21 +18,38 @@ interface Props extends SourceProps {
   onHideComplete: (hide: boolean) => void;
 }
 
-/** Covered by the inventory alone, without dismantling anything. */
-const isDone = (i: ShoppingItem) => !isShort(i);
-
+/** The basic resources as a tree like the recipe's, with what can be dismantled below each. */
 export function ShoppingList(props: Props) {
-  const { catalog, items, dismantle, hideComplete, onHideComplete } = props;
+  const { catalog, stock, items, dismantle, hideComplete, onHideComplete } = props;
+  const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const name = (id: string) => catalog.items[id].name;
   const open = items.filter((i) => i.missing > 0).length;
-  const shown = items
-    .filter((i) => !hideComplete || !isDone(i))
+
+  const striped = new Set<string>();
+  let index = 0;
+  const count = (key: string) => {
+    if (index++ % 2 === 1) striped.add(key);
+  };
+  const rows = items
+    .filter((i) => !hideComplete || isShort(i))
+    // Ticking a source must not move rows, so what it covers stays in place.
     .sort(
       (a, b) =>
-        Number(a.missing === 0) - Number(b.missing === 0) ||
-        Number(isDone(a)) - Number(isDone(b)) ||
-        name(a.item).localeCompare(name(b.item)),
-    );
+        Number(!isShort(a)) - Number(!isShort(b)) || name(a.item).localeCompare(name(b.item)),
+    )
+    .map((resource) => {
+      const { item } = resource;
+      const sources = resource.toDismantle
+        ? []
+        : listSources(catalog, props.sourceIndex.get(item) ?? [], props.available);
+      const isOpen = sources.length > 0 ? (toggled[item] ?? isShort(resource)) : null;
+      count(item);
+      if (isOpen) {
+        count(sourceKeys.title(item));
+        sources.forEach((s) => count(sourceKeys.source(item, s.item)));
+      }
+      return { resource, sources, isOpen };
+    });
 
   return (
     <aside className="shopping" aria-labelledby="shopping-title">
@@ -39,81 +59,67 @@ export function ShoppingList(props: Props) {
           ? "You have everything you need."
           : `${open} of ${items.length} still to collect.`}
       </p>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={hideComplete}
-          onChange={(e) => onHideComplete(e.target.checked)}
-        />
-        Hide complete
-      </label>
-      {shown.length > 0 && (
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">Resource</th>
-              <th scope="col">{AMOUNTS_TITLE}</th>
-            </tr>
-          </thead>
-          {shown.map((i) => (
-            <ResourceRow key={i.item} {...props} resource={i} />
-          ))}
-        </table>
+      <div className="shopping-tools">
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={hideComplete}
+            onChange={(e) => onHideComplete(e.target.checked)}
+          />
+          Hide complete
+        </label>
+        <span className="spacer" />
+        {rows.length > 0 && <span className="muted amounts-title">{AMOUNTS_TITLE}</span>}
+      </div>
+      {rows.length > 0 && (
+        <ul className="tree">
+          {rows.map(({ resource, sources, isOpen }) => {
+            const { item, needed } = resource;
+            const { className, missing, note } = status(resource, stock, props.unobtainable);
+            return (
+              <li key={item}>
+                <div className={`row ${className}${striped.has(item) ? " striped" : ""}`}>
+                  <Toggle
+                    name={name(item)}
+                    open={isOpen}
+                    onToggle={() => setToggled((t) => ({ ...t, [item]: !isOpen }))}
+                  />
+                  <span className="name">{name(item)}</span>
+                  <span className="spacer" />
+                  <Amounts have={stock[item] ?? 0} need={needed} missing={missing} note={note} />
+                </div>
+                {isOpen && (
+                  <ul>
+                    <SourceRows
+                      sources={sources}
+                      path={item}
+                      depth={1}
+                      isChosen={(source) => props.isChosen(item, source)}
+                      short={shortfall(resource)}
+                      dismantle={dismantle}
+                      onChange={(source, use) => props.onSourceChange(item, source, use)}
+                      striped={striped}
+                    />
+                  </ul>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       )}
       <DismantlePlan catalog={catalog} items={dismantle} />
     </aside>
   );
 }
 
-/** Its own table body, so the sources belong to the row they explain. */
-function ResourceRow(props: Props & { resource: ShoppingItem }) {
-  const { resource, catalog, stock } = props;
-  const { item, needed, owned, salvaged, expected } = resource;
-  const have = stock[item] ?? 0;
+function status(resource: ShoppingItem, stock: Stock, unobtainable: Set<string>) {
+  const { item, owned, salvaged, expected } = resource;
   const missing = resource.missing + expected;
-  const { name } = catalog.items[item];
-  const sources = useSources(catalog, item, !resource.toDismantle, props);
-  const [open, setOpen] = useState(false);
-  const state = isDone(resource)
-    ? "done"
-    : missing > 0
-      ? props.unobtainable.has(item)
-        ? "unobtainable"
-        : "obtainable"
-      : "salvaged";
-  const note =
-    salvaged + expected > 0
-      ? `${salvaged + expected} from dismantling`
-      : missing > 0 && have > owned
-        ? USED_ELSEWHERE
-        : undefined;
-  return (
-    <tbody className={state}>
-      <tr>
-        <th scope="row">
-          <span className="resource">
-            <span className="resource-name">{name}</span>
-            {sources.length > 0 && (
-              <SourcesButton
-                name={name}
-                sources={sources}
-                open={open}
-                onToggle={() => setOpen(!open)}
-              />
-            )}
-          </span>
-        </th>
-        <td>
-          <Amounts have={have} need={needed} missing={missing} note={note} />
-        </td>
-      </tr>
-      {open && sources.length > 0 && (
-        <tr>
-          <td colSpan={2}>
-            <SourcesList {...props} material={item} short={shortfall(resource)} sources={sources} />
-          </td>
-        </tr>
-      )}
-    </tbody>
-  );
+  if (!isShort(resource)) return { className: "owned", missing };
+  if (missing === 0)
+    return { className: "salvaged", missing, note: `${salvaged} from dismantling` };
+  const className = unobtainable.has(item) ? "unobtainable" : "obtainable";
+  if (salvaged + expected > 0)
+    return { className, missing, note: `${salvaged + expected} from dismantling` };
+  return { className, missing, note: (stock[item] ?? 0) > owned ? USED_ELSEWHERE : undefined };
 }

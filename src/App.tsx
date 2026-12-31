@@ -5,9 +5,9 @@ import { CraftingTree } from "./components/CraftingTree";
 import { InventoryBar } from "./components/InventoryBar";
 import { ItemSearch } from "./components/ItemSearch";
 import { ShoppingList } from "./components/ShoppingList";
-import { sourceIndex as buildSourceIndex } from "./lib/dismantle";
+import { allSources, sourceIndex as buildSourceIndex } from "./lib/dismantle";
 import { DEFAULTS, loadSettings, saveSettings, type Settings } from "./lib/settings";
-import { planCraft, shoppingList } from "./lib/tree";
+import { findUnobtainable, planCraft, shoppingList } from "./lib/tree";
 import type { Catalog, Stock } from "./lib/types";
 import { useInventory } from "./useInventory";
 
@@ -89,6 +89,11 @@ function Crafting(props: { catalog: Catalog; settings: Settings; update: Update 
     () => planCraft(catalog, item, quantity, choices, stock, equipped, sourceIndex, sources),
     [catalog, item, quantity, choices, stock, equipped, sourceIndex, sources],
   );
+  const best = useMemo(() => {
+    const every = allSources(sourceIndex);
+    return planCraft(catalog, item, quantity, choices, stock, equipped, sourceIndex, every).root;
+  }, [catalog, item, quantity, choices, stock, equipped, sourceIndex]);
+  const unobtainable = useMemo(() => findUnobtainable(root, best), [root, best]);
   const shopping = useMemo(() => shoppingList(root), [root]);
   const { name } = catalog.items[item];
 
@@ -161,6 +166,7 @@ function Crafting(props: { catalog: Catalog; settings: Settings; update: Update 
             catalog={catalog}
             root={root}
             dismantle={dismantle}
+            unobtainable={unobtainable.paths}
             onChoice={(id, recipe) => update({ choices: { ...choices, [id]: recipe } })}
             {...stockProps}
             {...sourceProps}
@@ -169,6 +175,7 @@ function Crafting(props: { catalog: Catalog; settings: Settings; update: Update 
         <ShoppingList
           catalog={catalog}
           items={shopping}
+          unobtainable={unobtainable.resources}
           dismantle={dismantle}
           hideComplete={settings.hideComplete}
           onHideComplete={(hideComplete) => update({ hideComplete })}

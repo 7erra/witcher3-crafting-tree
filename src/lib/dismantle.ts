@@ -1,4 +1,4 @@
-import type { Catalog, Stock } from "./types";
+import type { Catalog, ChosenSources, Stock } from "./types";
 
 export interface Source {
   item: string;
@@ -47,4 +47,9 @@ export function listSources(catalog: Catalog, sources: Source[], available: Stoc
     else if (!others.has(key)) others.set(key, { ...source, name, have });
   }
   return [...owned, ...others.values()];
+}
+
+/** Every source of every material, as if the player had ticked them all. */
+export function allSources(index: SourceIndex): ChosenSources {
+  return Object.fromEntries([...index].map(([m, sources]) => [m, sources.map((s) => s.item)]));
 }

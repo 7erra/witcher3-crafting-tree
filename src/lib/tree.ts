@@ -242,3 +242,37 @@ export function shoppingList(root: TreeNode): ShoppingItem[] {
   visit(root);
   return [...totals.values()];
 }
+
+export interface Unobtainable {
+  /** Tree rows, by path. */
+  paths: Set<string>;
+  /** Basic resources, by item. */
+  resources: Set<string>;
+}
+
+/**
+ * Missing nodes that cannot be had from the inventory, neither by crafting nor by dismantling.
+ * `best` is the same tree with every source switched on, as the player may not have chosen any yet.
+ */
+export function findUnobtainable(root: TreeNode, best: TreeNode): Unobtainable {
+  const obtainable = new Set<string>();
+  const check = (node: TreeNode): boolean => {
+    const children = node.children.map(check);
+    const ok = node.missing === 0 || (children.length > 0 && children.every(Boolean));
+    if (ok) obtainable.add(node.path);
+    return ok;
+  };
+  check(root);
+  check(best);
+
+  const result: Unobtainable = { paths: new Set(), resources: new Set() };
+  const collect = (node: TreeNode) => {
+    if (node.missing > 0 && !obtainable.has(node.path)) {
+      result.paths.add(node.path);
+      if (node.children.length === 0) result.resources.add(node.item);
+    }
+    node.children.forEach(collect);
+  };
+  collect(root);
+  return result;
+}

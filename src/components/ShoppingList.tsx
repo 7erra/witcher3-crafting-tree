@@ -9,6 +9,8 @@ import { StockInput } from "./StockInput";
 interface Props extends StockProps, SourceProps {
   catalog: Catalog;
   dismantle: Plan["dismantle"];
+  /** Missing resources that cannot be had from the inventory. */
+  unobtainable: Set<string>;
   items: ShoppingItem[];
   hideComplete: boolean;
   onHideComplete: (hide: boolean) => void;
@@ -73,8 +75,15 @@ function ResourceRow(props: Props & { resource: ShoppingItem }) {
   const { name } = catalog.items[item];
   const sources = useSources(catalog, item, !isDone(resource), props);
   const [open, setOpen] = useState(false);
+  const state = isDone(resource)
+    ? "done"
+    : missing > 0
+      ? props.unobtainable.has(item)
+        ? "unobtainable"
+        : "obtainable"
+      : undefined;
   return (
-    <tbody className={isDone(resource) ? "done" : undefined}>
+    <tbody className={state}>
       <tr>
         <th scope="row">
           <span className="resource">

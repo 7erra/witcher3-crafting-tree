@@ -10,7 +10,8 @@
   --accent: #d0564a;
   --owned: #7fc495;
   --ready: #7db8e8;
-  --missing: #e8b565;
+  --missing: #ecc94b;
+  --unobtainable: #f07f77;
   --salvaged: #c4a5ec;
   font:
     14px/1.45 "Segoe UI",
@@ -280,7 +281,8 @@ header {
   background: currentColor;
 }
 
-.row.missing .leaf,
+.row.obtainable .quantity,
+.row.obtainable .name,
 .row.missing .status {
   color: var(--missing);
 }
@@ -347,6 +349,19 @@ label.row {
   padding: 3px 24px 3px 0;
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+
+.row.unobtainable .quantity,
+.row.unobtainable .name,
+.row.unobtainable .leaf,
+.row.unobtainable .status,
+.shopping .unobtainable .resource-name,
+.shopping .unobtainable td:last-child {
+  color: var(--unobtainable);
+}
+
+.shopping .obtainable .resource-name {
+  color: var(--missing);
 }
 
 .row.ready .status {

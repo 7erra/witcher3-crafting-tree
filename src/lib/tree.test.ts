@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { sourceIndex, listSources } from "./dismantle";
-import { GATHER, buildTree, isReady, planCraft, shoppingList } from "./tree";
+import { allSources, sourceIndex, listSources } from "./dismantle";
+import { GATHER, buildTree, findUnobtainable, isReady, planCraft, shoppingList } from "./tree";
 import type { Catalog, ChosenSources, Choices, Stock } from "./types";
 
 type Def = [id: string, output: number, parts: Record<string, number>];
@@ -205,5 +205,37 @@ describe("planCraft", () => {
       { item: "claw", name: "claw", yield: 2, have: 2 },
       { item: "gland", name: "gland", yield: 3, have: 0 },
     ]);
+  });
+
+  it("tells what cannot be had from the inventory", () => {
+    const red = (stock: Stock) => {
+      const best = planCraft(
+        c,
+        "sword",
+        1,
+        {},
+        stock,
+        {},
+        sourceIndex(c),
+        allSources(sourceIndex(c)),
+      );
+      const { paths, resources } = findUnobtainable(plan(stock, {}).root, best.root);
+      const items: string[] = [];
+      const collect = (n: ReturnType<typeof buildTree>) => {
+        if (paths.has(n.path)) items.push(n.item);
+        n.children.forEach(collect);
+      };
+      collect(plan(stock, {}).root);
+      return { items, resources: [...resources] };
+    };
+    // One resource short makes everything above it red, but not its siblings.
+    expect(red({ leather: 4, acid: 8, ore: 3 })).toEqual({
+      items: ["sword", "ingot", "ore"],
+      resources: ["ore"],
+    });
+    expect(red({ leather: 4, acid: 8, ore: 4 }).items).toEqual([]);
+    // Dismantling counts before it is switched on, but only if there is enough of it.
+    expect(red({ leather: 4, gland: 3, ore: 4 }).items).toEqual([]);
+    expect(red({ leather: 4, gland: 2, ore: 4 }).items).toEqual(["sword", "acid"]);
   });
 });

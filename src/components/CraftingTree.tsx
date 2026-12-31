@@ -17,6 +17,8 @@ interface Props extends StockProps, SourceProps {
   catalog: Catalog;
   root: TreeNode;
   dismantle: Plan["dismantle"];
+  /** Paths of missing rows that cannot be had from the inventory. */
+  unobtainable: Set<string>;
   onChoice: (item: string, recipe: string) => void;
 }
 
@@ -160,6 +162,9 @@ function Branch(props: BranchProps) {
   const expandable = node.children.length > 0 || sources !== null;
   const open = expandable && isOpen(node, depth);
 
+  const reach =
+    node.missing === 0 ? "" : props.unobtainable.has(node.path) ? " unobtainable" : " obtainable";
+
   const describe = (id: string) =>
     recipes
       .find((r) => r.id === id)!
@@ -169,7 +174,7 @@ function Branch(props: BranchProps) {
   return (
     <li>
       <div
-        className={`row ${state.className}${props.striped.has(node.path) ? " striped" : ""}`}
+        className={`row ${state.className}${reach}${props.striped.has(node.path) ? " striped" : ""}`}
         style={{ "--depth": depth } as React.CSSProperties}
       >
         {expandable ? (

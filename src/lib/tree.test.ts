@@ -125,8 +125,13 @@ describe("planCraft", () => {
       leather: { strap: 4 },
     },
   );
-  const plan = (stock: Stock, chosen: ChosenSources, equipped: Stock = {}) => {
-    const p = planCraft(c, "sword", 1, {}, stock, equipped, sourceIndex(c), chosen);
+  const plan = (
+    stock: Stock,
+    chosen: ChosenSources,
+    equipped: Stock = {},
+    wanted: Record<string, string> = {},
+  ) => {
+    const p = planCraft(c, "sword", 1, {}, stock, equipped, sourceIndex(c), chosen, wanted);
     return {
       ...p,
       counts: Object.fromEntries(p.dismantle.map((d) => [d.item, d.count])),
@@ -235,5 +240,39 @@ describe("planCraft", () => {
     // Dismantling counts before it is switched on, but only if there is enough of it.
     expect(red({ leather: 4, gland: 3, ore: 4 }).items).toEqual([]);
     expect(red({ leather: 4, gland: 2, ore: 4 }).items).toEqual(["sword", "acid"]);
+  });
+
+  it("asks to find a wanted source instead of the ingredients", () => {
+    const p = plan({}, {}, {}, { ingot: "oldSword" });
+    expect(p.dismantle).toEqual([{ item: "oldSword", count: 0, find: 2 }]);
+    expect(p.root.children.find((n) => n.item === "ingot")).toMatchObject({
+      expected: 2,
+      missing: 0,
+      salvaged: 0,
+    });
+    const list = shoppingList(p.root, p.dismantle);
+    expect(list.find((s) => s.item === "ore")).toBeUndefined();
+    expect(list.find((s) => s.item === "oldSword")).toMatchObject({
+      needed: 2,
+      missing: 2,
+      toDismantle: true,
+    });
+    // Not there yet, so nothing that depends on it can be made.
+    const best = planCraft(c, "sword", 1, {}, {}, {}, sourceIndex(c), allSources(sourceIndex(c)));
+    expect(findUnobtainable(p.root, best.root).paths).toContain("0");
+    expect(isReady(p.root)).toBe(false);
+  });
+
+  it("needs fewer wanted sources as they are found", () => {
+    const some = plan({ oldSword: 1 }, {}, {}, { ingot: "oldSword" });
+    expect(some.dismantle).toEqual([{ item: "oldSword", count: 1, find: 1 }]);
+    const all = plan({ oldSword: 2 }, {}, {}, { ingot: "oldSword" });
+    expect(all.dismantle).toEqual([{ item: "oldSword", count: 2, find: 0 }]);
+    // Ticked sources that are there come first.
+    const both = plan({ claw: 1 }, { acid: ["claw"] }, {}, { acid: "gland" });
+    expect(both.dismantle).toEqual([
+      { item: "claw", count: 1, find: 0 },
+      { item: "gland", count: 0, find: 2 },
+    ]);
   });
 });

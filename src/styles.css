@@ -366,6 +366,10 @@ label.row {
   color: var(--unobtainable);
 }
 
+.to-find {
+  color: var(--unobtainable);
+}
+
 .shopping .obtainable .resource-name {
   color: var(--missing);
 }

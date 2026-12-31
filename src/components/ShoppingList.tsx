@@ -73,7 +73,7 @@ function ResourceRow(props: Props & { resource: ShoppingItem }) {
   const { resource, catalog, stock, overrides, onStockChange } = props;
   const { item, needed, missing, salvaged } = resource;
   const { name } = catalog.items[item];
-  const sources = useSources(catalog, item, !isDone(resource), props);
+  const sources = useSources(catalog, item, !isDone(resource) && !resource.toDismantle, props);
   const [open, setOpen] = useState(false);
   const state = isDone(resource)
     ? "done"

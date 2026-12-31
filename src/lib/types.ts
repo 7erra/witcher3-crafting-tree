@@ -36,6 +36,9 @@ export type Choices = Record<string, string>;
 /** Material -> items the player agreed to dismantle for it. */
 export type ChosenSources = Record<string, string[]>;
 
+/** Material -> item the player will look for to dismantle it. */
+export type WantedSources = Record<string, string>;
+
 export interface Inventory {
   /** Everything carried, including what is equipped. */
   items: Stock;

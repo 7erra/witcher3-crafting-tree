@@ -8,7 +8,7 @@ import { ShoppingList } from "./components/ShoppingList";
 import { allSources, sourceIndex as buildSourceIndex } from "./lib/dismantle";
 import { DEFAULTS, loadSettings, saveSettings, type Settings } from "./lib/settings";
 import { findUnobtainable, planCraft, shoppingList } from "./lib/tree";
-import type { Catalog, ChosenSources, Choices, Stock } from "./lib/types";
+import type { Catalog, ChosenSources, Choices, Stock, WantedSources } from "./lib/types";
 import { useInventory } from "./useInventory";
 
 type Update = (patch: Partial<Settings>) => void;
@@ -74,7 +74,7 @@ export default function App() {
 
 function Crafting(props: { catalog: Catalog; settings: Settings; update: Update }) {
   const { catalog, settings, update } = props;
-  const { choices, overrides, sources } = settings;
+  const { choices, overrides, sources, wanted } = settings;
   const [quantity, setQuantity] = useState(1);
   const saves = useInventory(settings.savesPath, settings.save);
 
@@ -87,13 +87,15 @@ function Crafting(props: { catalog: Catalog; settings: Settings; update: Update 
   const sourceIndex = useMemo(() => buildSourceIndex(catalog), [catalog]);
   const evaluate = useCallback(
     (choices: Choices) => {
-      const plan = (sources: ChosenSources) =>
-        planCraft(catalog, item, quantity, choices, stock, equipped, sourceIndex, sources);
-      const result = plan(sources);
+      const plan = (sources: ChosenSources, wanted?: WantedSources) =>
+        planCraft(catalog, item, quantity, choices, stock, equipped, sourceIndex, sources, wanted);
+      const result = plan(sources, wanted);
       const best = plan(allSources(sourceIndex));
-      return { ...result, unobtainable: findUnobtainable(result.root, best.root) };
+      const unobtainable = findUnobtainable(result.root, best.root);
+      result.dismantle.forEach((d) => d.find > 0 && unobtainable.resources.add(d.item));
+      return { ...result, unobtainable };
     },
-    [catalog, item, quantity, stock, equipped, sourceIndex, sources],
+    [catalog, item, quantity, stock, equipped, sourceIndex, sources, wanted],
   );
   const { root, dismantle, available, unobtainable } = useMemo(
     () => evaluate(choices),
@@ -109,7 +111,7 @@ function Crafting(props: { catalog: Catalog; settings: Settings; update: Update 
       return { root: result.root, unobtainable: result.unobtainable.paths };
     };
   }, [evaluate, choices]);
-  const shopping = useMemo(() => shoppingList(root), [root]);
+  const shopping = useMemo(() => shoppingList(root, dismantle), [root, dismantle]);
   const { name } = catalog.items[item];
 
   const stockProps = {
@@ -127,10 +129,18 @@ function Crafting(props: { catalog: Catalog; settings: Settings; update: Update 
   const sourceProps = {
     sourceIndex,
     available,
-    chosenSources: sources,
+    isChosen: (material: string, source: string) =>
+      wanted[material] === source || (sources[material]?.includes(source) ?? false),
     onSourceChange: (material: string, source: string, use: boolean) => {
       const others = (sources[material] ?? []).filter((s) => s !== source);
-      update({ sources: { ...sources, [material]: use ? [...others, source] : others } });
+      const { [material]: previous, ...otherWanted } = wanted;
+      // Something not owned has to be found, which makes sense for one item per material.
+      const find = use && !available[source];
+      const keep = previous !== undefined && previous !== source;
+      update({
+        sources: { ...sources, [material]: use && !find ? [...others, source] : others },
+        wanted: find ? { ...wanted, [material]: source } : keep ? wanted : otherWanted,
+      });
     },
   };
 

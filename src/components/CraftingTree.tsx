@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { listSources, type ListedSource } from "../lib/dismantle";
-import { findNode, isReady, type Plan, type TreeNode } from "../lib/tree";
+import { findNode, isReady, isShort, type Plan, type TreeNode } from "../lib/tree";
 import type { Catalog, Recipe, Stock } from "../lib/types";
 import { Craftsman, Icon, Level, Tip, ToggleAllIcon, type IconName } from "./Icon";
 import { SourceRows, sourceKeys } from "./SourceRows";
@@ -41,12 +41,12 @@ export function CraftingTree(props: Props) {
   const isOpen = (node: TreeNode, depth: number) => {
     if (node.path in toggled) return toggled[node.path];
     if (depth === 0 || mode === "all") return true;
-    return mode === "auto" && depth < 2 && node.missing + node.salvaged > 0;
+    return mode === "auto" && depth < 2 && isShort(node);
   };
   const toggle = (path: string, open: boolean) => setToggled((t) => ({ ...t, [path]: open }));
 
   const sourcesOf = (node: TreeNode, depth: number) => {
-    if (depth === 0 || node.missing + node.salvaged === 0) return null;
+    if (depth === 0 || !isShort(node)) return null;
     const sources = listSources(catalog, sourceIndex.get(node.item) ?? [], available);
     return sources.length > 0 ? sources : null;
   };
@@ -54,7 +54,7 @@ export function CraftingTree(props: Props) {
   const optionsOf = (node: TreeNode): Option[] | null => {
     const recipes = catalog.recipes[node.item] ?? [];
     // Nothing to decide for owned items.
-    if (!node.recipe || node.missing === 0 || recipes.length < 2) return null;
+    if (!node.recipe || !isShort(node) || recipes.length < 2) return null;
     return recipes.map((recipe) => {
       const chosen = recipe.id === node.recipe!.id;
       const plan = chosen ? props : props.alternative(node.item, recipe.id);
@@ -165,17 +165,24 @@ function status(node: TreeNode, depth: number): Status {
     return {
       className: "covered",
       icon: "cancel",
-      label: "Not needed: you own the item it goes into",
+      label: "Not needed: the item it goes into is already covered",
     };
-  if (node.missing === 0 && node.salvaged === 0)
+  if (!isShort(node))
     return {
       className: "owned",
       icon: "check-mark",
       label: node.owned > 0 ? "Owned" : "Left over from another craft",
     };
-  const gained = `${node.salvaged} from dismantling`;
-  if (node.missing === 0 && node.salvaged > 0)
+  const gained = `${node.salvaged + node.expected} from dismantling`;
+  if (node.missing === 0 && node.expected === 0)
     return { className: "salvaged", icon: "recycle", label: gained };
+  if (node.missing === 0)
+    return {
+      className: "missing",
+      icon: "recycle",
+      label: `${gained}, once you have found the items`,
+      count: node.expected,
+    };
   if (isReady(node)) return { className: "ready", icon: "anvil-impact", label: "Can craft now" };
   if (depth === 0) return { className: "missing", icon: "claw-hammer", label: "Missing parts" };
   return {
@@ -183,13 +190,17 @@ function status(node: TreeNode, depth: number): Status {
     icon: node.recipe ? "claw-hammer" : "magnifying-glass",
     label:
       `${node.missing} ${node.recipe ? "to craft" : "to find"}` +
-      (node.salvaged > 0 ? `, ${gained}` : ""),
+      (node.salvaged + node.expected > 0 ? `, ${gained}` : ""),
     count: node.missing,
   };
 }
 
 const reachOf = (node: TreeNode, unobtainable: Set<string>) =>
-  node.missing === 0 ? "" : unobtainable.has(node.path) ? " unobtainable" : " obtainable";
+  node.missing + node.expected === 0
+    ? ""
+    : unobtainable.has(node.path)
+      ? " unobtainable"
+      : " obtainable";
 
 function Branch(props: BranchProps) {
   const { node, depth, level, catalog, isOpen, toggle, stock, overrides, onStockChange } = props;
@@ -261,8 +272,8 @@ function Branch(props: BranchProps) {
               sources={sources}
               path={node.path}
               depth={level + 1}
-              chosen={props.chosenSources[node.item] ?? []}
-              planned={(id) => props.dismantle.find((d) => d.item === id)?.count ?? 0}
+              isChosen={(source) => props.isChosen(node.item, source)}
+              planned={(id) => props.dismantle.find((d) => d.item === id) ?? { count: 0, find: 0 }}
               onChange={(source, use) => props.onSourceChange(node.item, source, use)}
               striped={props.striped}
             />
@@ -277,13 +288,15 @@ function RecipeOption(props: BranchProps & { option: Option; index: number }) {
   const { node, depth, level, option, index, striped, catalog, stock } = props;
   const { recipe, chosen, children, unobtainable } = option;
   const key = optionKey(node, recipe);
-  const blocked = children.some((c) => c.missing > 0 && unobtainable.has(c.path));
+  const blocked = children.some((c) => unobtainable.has(c.path));
+  // Neutral while dismantling makes every recipe unnecessary.
+  const reach = children.every((c) => c.covered) ? "" : blocked ? " unobtainable" : " obtainable";
   const rowClass = (id: string, rest: string) => `row ${rest}${striped.has(id) ? " striped" : ""}`;
 
   return (
     <li>
       <label
-        className={rowClass(key, blocked ? "option unobtainable" : "option obtainable")}
+        className={rowClass(key, `option${reach}`)}
         style={{ "--depth": level + 1 } as React.CSSProperties}
       >
         <span className="source-check">

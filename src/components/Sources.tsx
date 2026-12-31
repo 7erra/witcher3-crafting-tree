@@ -1,13 +1,13 @@
 import { useMemo } from "react";
 import { listSources, type SourceIndex } from "../lib/dismantle";
 import type { Plan } from "../lib/tree";
-import type { Catalog, ChosenSources, Stock } from "../lib/types";
+import type { Catalog, Stock } from "../lib/types";
 import { Icon } from "./Icon";
 
 export interface SourceProps {
   sourceIndex: SourceIndex;
   available: Stock;
-  chosenSources: ChosenSources;
+  isChosen: (material: string, source: string) => boolean;
   onSourceChange: (material: string, source: string, use: boolean) => void;
 }
 
@@ -55,35 +55,26 @@ interface ListProps extends SourceProps {
   sources: RowSources;
 }
 
-export function SourcesList({ material, sources, chosenSources, onSourceChange }: ListProps) {
+export function SourcesList({ material, sources, isChosen, onSourceChange }: ListProps) {
   return (
     <ul className="sources">
-      {sources.map((s) => {
-        const text = (
-          <span>
-            {s.name}
-            <small>
-              have {s.have}, gives {s.yield} each
-            </small>
-          </span>
-        );
-        return (
-          <li key={s.item}>
-            {s.have > 0 ? (
-              <label className="check available">
-                <input
-                  type="checkbox"
-                  checked={chosenSources[material]?.includes(s.item) ?? false}
-                  onChange={(e) => onSourceChange(material, s.item, e.target.checked)}
-                />
-                {text}
-              </label>
-            ) : (
-              text
-            )}
-          </li>
-        );
-      })}
+      {sources.map((s) => (
+        <li key={s.item}>
+          <label className={s.have > 0 ? "check available" : "check"}>
+            <input
+              type="checkbox"
+              checked={isChosen(material, s.item)}
+              onChange={(e) => onSourceChange(material, s.item, e.target.checked)}
+            />
+            <span>
+              {s.name}
+              <small>
+                have {s.have}, gives {s.yield} each
+              </small>
+            </span>
+          </label>
+        </li>
+      ))}
     </ul>
   );
 }
@@ -96,9 +87,12 @@ export function DismantlePlan({ catalog, items }: { catalog: Catalog; items: Pla
         <Icon name="recycle" /> To dismantle
       </h2>
       <ul>
-        {items.map(({ item, count }) => (
+        {items.map(({ item, count, find }) => (
           <li key={item}>
-            {count}× {catalog.items[item].name}
+            {count + find}× {catalog.items[item].name}
+            {find > 0 && (
+              <span className="to-find"> ({count > 0 ? `find ${find} more` : "to find"})</span>
+            )}
           </li>
         ))}
       </ul>

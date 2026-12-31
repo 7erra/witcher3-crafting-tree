@@ -4,7 +4,7 @@ use crate::bundle::{self, BundleFile};
 use crate::reader::Result;
 use crate::strings::Strings;
 use serde::Serialize;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 /// Base game, Hearts of Stone, free DLC, Blood and Wine.
@@ -34,15 +34,24 @@ pub struct Item {
     pub category: String,
 }
 
+/// What a craftsman of master level or above recovers from one item.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct Dismantle {
+    pub parts: Vec<Ingredient>,
+}
+
 #[derive(Serialize, Debug, Default)]
 pub struct Catalog {
     pub items: BTreeMap<String, Item>,
     pub recipes: BTreeMap<String, Vec<Recipe>>,
+    /// Items that can be dismantled into something a recipe needs.
+    pub dismantle: BTreeMap<String, Dismantle>,
 }
 
 struct ItemDef {
     name_key: String,
     category: String,
+    dismantle: Option<Dismantle>,
 }
 
 #[derive(Default)]
@@ -101,6 +110,7 @@ impl Definitions {
                         self.items.entry(name.trim().into()).or_insert_with(|| ItemDef {
                             name_key: key.trim().into(),
                             category: node.attribute("category").unwrap_or("").trim().into(),
+                            dismantle: dismantle(node),
                         });
                     }
                 }
@@ -158,11 +168,24 @@ impl Definitions {
             }
             catalog.recipes.insert(item, recipes);
         }
+        let materials: HashSet<_> = catalog
+            .recipes
+            .values()
+            .flatten()
+            .flat_map(|r| &r.ingredients)
+            .map(|i| &i.item)
+            .collect();
+        catalog.dismantle = self
+            .items
+            .iter()
+            .filter_map(|(id, def)| Some((id.clone(), def.dismantle.clone()?)))
+            .filter(|(_, d)| d.parts.iter().any(|p| materials.contains(&p.item)))
+            .collect();
         let used = catalog.recipes.iter().flat_map(|(item, recipes)| {
             let parts = recipes.iter().flat_map(|r| r.ingredients.iter().map(|i| &i.item));
             std::iter::once(item).chain(parts)
         });
-        for id in used {
+        for id in used.chain(catalog.dismantle.keys()) {
             catalog.items.entry(id.clone()).or_insert_with(|| {
                 let def = self.items.get(id);
                 Item {
@@ -173,6 +196,40 @@ impl Definitions {
         }
         catalog
     }
+}
+
+/// Follows the game's dismantling menu, which leaves out quest and hidden items. Books are left
+/// out too: the game hides them once read, and they are not worth offering before. So are weapons
+/// and armor, which are easily scrapped by mistake.
+fn dismantle(item: roxmltree::Node) -> Option<Dismantle> {
+    let child_text = |tag: &str| {
+        item.children().find(|n| n.has_tag_name(tag)).and_then(|n| n.text()).unwrap_or("")
+    };
+    let tags: Vec<_> = child_text("tags").split(',').map(str::trim).collect();
+    const EXCLUDED: [&str; 7] = [
+        "Quest",
+        "ReadableItem",
+        "NoShow",
+        "NoShowInPlayersInventory",
+        "Weapon",
+        "WeaponTab",
+        "Armor",
+    ];
+    if tags.iter().any(|t| EXCLUDED.contains(t)) {
+        return None;
+    }
+    let parts: Vec<_> = item
+        .children()
+        .find(|n| n.has_tag_name("recycling_parts"))?
+        .children()
+        .filter(|n| n.has_tag_name("parts"))
+        .filter_map(|n| {
+            let name = n.text().map(str::trim).filter(|s| !s.is_empty())?;
+            let quantity = n.attribute("count")?.trim().parse().ok().filter(|&q| q > 0)?;
+            Some(Ingredient { item: name.into(), quantity })
+        })
+        .collect();
+    (!parts.is_empty()).then_some(Dismantle { parts })
 }
 
 fn craftsman_label(kind: &str) -> &str {
@@ -217,6 +274,25 @@ mod tests {
     }
 
     #[test]
+    fn reads_dismantling_parts() {
+        let read = |tags: &str, parts: &str| {
+            let xml = format!(
+                "<item><tags> {tags} </tags><recycling_parts>{parts}</recycling_parts></item>"
+            );
+            dismantle(roxmltree::Document::parse(&xml).unwrap().root_element())
+        };
+        let parts = r#"<parts count="3"> Acid extract </parts><parts count="1">Coal</parts>"#;
+        let claw = read("mod_crafting, CraftingIngredient", parts).unwrap();
+        assert_eq!(claw.parts[0], Ingredient { item: "Acid extract".into(), quantity: 3 });
+        assert_eq!(claw.parts.len(), 2);
+        assert_eq!(read("CraftingIngredient, Quest", parts), None);
+        assert_eq!(read("mod_weapon, Weapon", parts), None);
+        assert_eq!(read("mod_armor, Armor", parts), None);
+        assert_eq!(read("ReadableItem", parts), None);
+        assert_eq!(read("CraftingIngredient", ""), None);
+    }
+
+    #[test]
     #[ignore = "needs an installed game"]
     fn real_game_catalog() {
         let game = crate::paths::find_game().expect("game not found");
@@ -251,6 +327,16 @@ mod tests {
             show("Bear Armor"),
             "1 Shirt, 2 Hardened leather, 1 Dark steel plate, 4 Linen, 1 Monster bone"
         );
+        let gives = |id: &str, part: &str| {
+            c.dismantle[id].parts.iter().find(|p| p.item == part).map(|p| p.quantity)
+        };
+        assert_eq!(gives("Kikimore discharge", "Acid extract"), Some(3));
+        assert_eq!(gives("Orichalcum ore", "Orichalcum mineral"), Some(5));
+        const GEAR: [&str; 7] =
+            ["armor", "boots", "gloves", "pants", "steelsword", "silversword", "crossbow"];
+        assert!(c.dismantle.keys().all(|id| !GEAR.contains(&c.items[id].category.as_str())));
+        assert!(!c.dismantle.contains_key("q103_medallion"));
+        println!("dismantle {}", c.dismantle.len());
         let unnamed: Vec<_> =
             c.items.iter().filter(|(id, i)| **id == i.name).map(|(id, _)| id).collect();
         let levels: std::collections::BTreeSet<_> =

@@ -1,13 +1,15 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useEffect, useState } from "react";
-import type { SaveInfo, Stock } from "./lib/types";
+import type { Inventory, SaveInfo } from "./lib/types";
+
+const EMPTY: Inventory = { items: {}, equipped: {} };
 
 /** Keeps the save list and the selected save's inventory current while the game is running. */
 export function useInventory(dir: string | null, selected: string | null) {
   const [revision, setRevision] = useState(0);
   const [saves, setSaves] = useState<SaveInfo[]>([]);
-  const [inventory, setInventory] = useState<Stock>({});
+  const [inventory, setInventory] = useState(EMPTY);
   const [loaded, setLoaded] = useState<SaveInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -31,7 +33,7 @@ export function useInventory(dir: string | null, selected: string | null) {
         setSaves(list);
         const save = selected ? list.find((s) => s.name === selected) : list[0];
         if (!save) throw selected ? "The selected save no longer exists" : "No saves found";
-        const items = await invoke<Stock>("load_inventory", { dir, name: save.name });
+        const items = await invoke<Inventory>("load_inventory", { dir, name: save.name });
         if (stale) return;
         setInventory(items);
         setLoaded(save);
@@ -39,7 +41,7 @@ export function useInventory(dir: string | null, selected: string | null) {
       } catch (e) {
         if (stale) return;
         // Do not keep showing numbers from a different save.
-        setInventory({});
+        setInventory(EMPTY);
         setLoaded(null);
         setError(String(e));
       }

@@ -1,13 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { GATHER, buildTree, isReady, shoppingList } from "./tree";
-import type { Catalog, Choices, Stock } from "./types";
+import { sourceIndex, listSources } from "./dismantle";
+import { GATHER, buildTree, isReady, planCraft, shoppingList } from "./tree";
+import type { Catalog, ChosenSources, Choices, Stock } from "./types";
 
 type Def = [id: string, output: number, parts: Record<string, number>];
 
-function catalog(defs: Record<string, Def[]>): Catalog {
+function catalog(
+  defs: Record<string, Def[]>,
+  scrap: Record<string, Record<string, number>> = {},
+): Catalog {
   return {
     gamePath: "",
-    items: {},
+    items: Object.fromEntries(Object.keys(scrap).map((id) => [id, { name: id, category: "" }])),
+    dismantle: Object.fromEntries(
+      Object.entries(scrap).map(([id, parts]) => [
+        id,
+        {
+          parts: Object.entries(parts).map(([item, quantity]) => ({ item, quantity })),
+        },
+      ]),
+    ),
     recipes: Object.fromEntries(
       Object.entries(defs).map(([item, recipes]) => [
         item,
@@ -52,10 +64,16 @@ describe("buildTree", () => {
 
   it("drops the whole subtree of an owned intermediate", () => {
     const tree = buildTree(game, "armor2", 1, {}, { armor1: 1 });
-    expect(shoppingList(tree)).toEqual([{ item: "mineral", needed: 40, owned: 0, missing: 40 }]);
+    expect(shoppingList(tree)).toEqual([
+      { item: "mineral", needed: 40, owned: 0, salvaged: 0, missing: 40 },
+    ]);
     expect(tree.children[0]).toMatchObject({ owned: 1, missing: 0, covered: false });
     // Still shown for reference, with the full amounts.
-    expect(tree.children[0].children[1]).toMatchObject({ item: "leather", needed: 3, covered: true });
+    expect(tree.children[0].children[1]).toMatchObject({
+      item: "leather",
+      needed: 3,
+      covered: true,
+    });
   });
 
   it("does not spend stock on covered branches", () => {
@@ -91,5 +109,101 @@ describe("buildTree", () => {
   it("knows when something can be crafted now", () => {
     expect(isReady(buildTree(game, "plate", 1, {}, { ingot: 2 }))).toBe(true);
     expect(isReady(buildTree(game, "plate", 1, {}, { ingot: 1 }))).toBe(false);
+  });
+});
+
+describe("planCraft", () => {
+  const c = catalog(
+    {
+      sword: [["sword", 1, { grip: 1, acid: 8, ingot: 2 }]],
+      grip: [["grip", 1, { leather: 4 }]],
+      ingot: [["ingot", 1, { ore: 2 }]],
+    },
+    {
+      gland: { acid: 3 },
+      claw: { acid: 2, leather: 1 },
+      oldSword: { ingot: 1, leather: 2 },
+      ingot: { ore: 2 },
+      leather: { strap: 4 },
+    },
+  );
+  const plan = (stock: Stock, chosen: ChosenSources, equipped: Stock = {}) => {
+    const p = planCraft(c, "sword", 1, {}, stock, equipped, sourceIndex(c), chosen);
+    return {
+      ...p,
+      counts: Object.fromEntries(p.dismantle.map((d) => [d.item, d.count])),
+      missing: Object.fromEntries(
+        shoppingList(p.root)
+          .filter((s) => s.missing > 0)
+          .map((s) => [s.item, s.missing]),
+      ),
+    };
+  };
+
+  it("changes nothing until a source is switched on", () => {
+    const p = plan({ gland: 5 }, {});
+    expect(p.counts).toEqual({});
+    expect(p.root).toEqual(buildTree(c, "sword", 1, {}, { gland: 5 }));
+    expect(p.available).toEqual({ gland: 5 });
+  });
+
+  it("dismantles only as many as needed", () => {
+    const p = plan({ gland: 5 }, { acid: ["gland"] });
+    expect(p.counts).toEqual({ gland: 3 });
+    expect(p.missing).toEqual({ leather: 4, ore: 4 });
+    expect(shoppingList(p.root).find((s) => s.item === "acid")).toMatchObject({
+      owned: 0,
+      salvaged: 8,
+      missing: 0,
+    });
+  });
+
+  it("uses what is there when it is not enough, best yield first", () => {
+    const p = plan({ gland: 1, claw: 2 }, { acid: ["claw", "gland"] });
+    expect(p.counts).toEqual({ gland: 1, claw: 2 });
+    expect(p.missing.acid).toBe(1);
+  });
+
+  it("lets earlier branches use by-products of later ones", () => {
+    // Leather is visited before acid, whose claws give one leather each.
+    const p = plan({ claw: 4 }, { acid: ["claw"] });
+    expect(p.missing).toEqual({ ore: 4 });
+  });
+
+  it("drops dismantling that by-products make unnecessary", () => {
+    const p = plan({ claw: 4, oldSword: 2 }, { acid: ["claw"], leather: ["oldSword"] });
+    expect(p.counts).toEqual({ claw: 4 });
+  });
+
+  it("can replace crafted parts", () => {
+    const p = plan({ oldSword: 2 }, { ingot: ["oldSword"] });
+    expect(p.counts).toEqual({ oldSword: 2 });
+    expect(p.missing).toEqual({ acid: 8 });
+  });
+
+  it("never touches equipped items or what the recipe uses", () => {
+    expect(plan({ oldSword: 1 }, { ingot: ["oldSword"] }, { oldSword: 1 }).counts).toEqual({});
+    const p = plan({ ingot: 1 }, { ore: ["ingot"] });
+    expect(p.available).toEqual({});
+    expect(p.missing.ore).toBe(2);
+  });
+
+  it("is not counted twice once the materials are in the inventory", () => {
+    const p = plan({ gland: 2, acid: 9 }, { acid: ["gland"] });
+    expect(p.counts).toEqual({});
+    expect(p.missing.acid).toBeUndefined();
+  });
+
+  it("does not call something craftable before the dismantling is done", () => {
+    const p = plan({ gland: 3, grip: 1, ingot: 2 }, { acid: ["gland"] });
+    expect(p.root.children.every((n) => n.missing === 0)).toBe(true);
+    expect(isReady(p.root)).toBe(false);
+  });
+
+  it("lists available sources first", () => {
+    expect(listSources(c, sourceIndex(c).get("acid")!, { claw: 2 })).toEqual([
+      { item: "claw", name: "claw", yield: 2, have: 2 },
+      { item: "gland", name: "gland", yield: 3, have: 0 },
+    ]);
   });
 });

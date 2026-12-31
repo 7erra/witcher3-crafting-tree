@@ -1,4 +1,5 @@
-import type { Catalog, Choices, Recipe, Stock } from "./types";
+import type { SourceIndex } from "./dismantle";
+import type { Catalog, ChosenSources, Choices, Recipe, Stock } from "./types";
 
 /** Recipe choice meaning "find or buy it instead of crafting it". */
 export const GATHER = "gather";
@@ -12,6 +13,8 @@ export interface TreeNode {
   owned: number;
   /** Left over from an earlier craft that yields more than one. */
   spare: number;
+  /** Gained by dismantling other items. */
+  salvaged: number;
   /** Still to craft or gather. */
   missing: number;
   /** Undefined for resources that have to be gathered. */
@@ -25,7 +28,16 @@ export interface ShoppingItem {
   item: string;
   needed: number;
   owned: number;
+  salvaged: number;
   missing: number;
+}
+
+export interface Plan {
+  root: TreeNode;
+  /** Items to dismantle and how many of each. */
+  dismantle: { item: string; count: number }[];
+  /** Items free to dismantle: neither equipped nor used by the recipe itself. */
+  available: Stock;
 }
 
 export function chosenRecipe(catalog: Catalog, item: string, choices: Choices): Recipe | undefined {
@@ -33,6 +45,99 @@ export function chosenRecipe(catalog: Catalog, item: string, choices: Choices): 
   if (choice === GATHER) return undefined;
   const recipes = catalog.recipes[item];
   return recipes?.find((r) => r.id === choice) ?? recipes?.[0];
+}
+
+type Counts = Map<string, number>;
+
+interface Dismantling {
+  /** Decided before the tree is built, so every branch can use the by-products. */
+  planned: Counts;
+  available: Stock;
+  /** Switched-on sources of a material, in order of preference. */
+  sources: (material: string) => { item: string; yield: number }[];
+  /** Whether more than planned may be dismantled. */
+  extend: boolean;
+}
+
+const add = (to: Counts, id: string, amount: number) => to.set(id, (to.get(id) ?? 0) + amount);
+
+function expand(
+  catalog: Catalog,
+  item: string,
+  quantity: number,
+  choices: Choices,
+  inventory: Stock,
+  dismantling?: Dismantling,
+) {
+  const stock: Counts = new Map(Object.entries(inventory));
+  const spares: Counts = new Map();
+  const pool: Counts = new Map();
+  const dismantled: Counts = new Map();
+
+  const dismantle = (id: string, count: number) => {
+    add(stock, id, -count);
+    add(dismantled, id, count);
+    for (const part of catalog.dismantle[id].parts) add(pool, part.item, part.quantity * count);
+  };
+  dismantling?.planned.forEach((count, id) => dismantle(id, count));
+
+  const take = (from: Map<string, number>, id: string, wanted: number) => {
+    const taken = Math.min(wanted, from.get(id) ?? 0);
+    if (taken > 0) from.set(id, from.get(id)! - taken);
+    return taken;
+  };
+  const salvage = (id: string, wanted: number) => {
+    let gained = take(pool, id, wanted);
+    if (!dismantling?.extend) return gained;
+    for (const source of dismantling.sources(id)) {
+      if (gained >= wanted) break;
+      const left = (dismantling.available[source.item] ?? 0) - (dismantled.get(source.item) ?? 0);
+      const count = Math.min(left, Math.ceil((wanted - gained) / source.yield));
+      if (count <= 0) continue;
+      dismantle(source.item, count);
+      gained += take(pool, id, wanted - gained);
+    }
+    return gained;
+  };
+
+  const visit = (
+    id: string,
+    needed: number,
+    path: string,
+    ancestors: string[],
+    covered: boolean,
+  ): TreeNode => {
+    const isRoot = ancestors.length === 0;
+    const spare = covered || isRoot ? 0 : take(spares, id, needed);
+    const owned = covered || isRoot ? 0 : take(stock, id, needed - spare);
+    const salvaged = covered || isRoot ? 0 : salvage(id, needed - spare - owned);
+    const missing = covered ? 0 : needed - spare - owned - salvaged;
+
+    // Recipes can be circular; stop where an item would need itself.
+    const recipe = ancestors.includes(id)
+      ? undefined
+      : chosenRecipe(catalog, id, isRoot && choices[id] === GATHER ? {} : choices);
+    const childrenCovered = covered || missing === 0;
+    // Covered nodes still show what the full recipe would take.
+    const crafts = recipe ? Math.ceil((childrenCovered ? needed : missing) / recipe.output) : 0;
+    const children =
+      recipe?.ingredients.map((part, i) =>
+        visit(
+          part.item,
+          part.quantity * crafts,
+          `${path}/${i}`,
+          [...ancestors, id],
+          childrenCovered,
+        ),
+      ) ?? [];
+    if (recipe && !childrenCovered) {
+      const extra = crafts * recipe.output - missing;
+      if (extra > 0) add(spares, id, extra);
+    }
+    return { path, item: id, needed, owned, spare, salvaged, missing, recipe, children, covered };
+  };
+
+  return { root: visit(item, quantity, "0", [], false), stock, dismantled };
 }
 
 /**
@@ -46,50 +151,73 @@ export function buildTree(
   choices: Choices,
   inventory: Stock,
 ): TreeNode {
-  const stock = new Map(Object.entries(inventory));
-  const spares = new Map<string, number>();
-  const take = (from: Map<string, number>, id: string, wanted: number) => {
-    const taken = Math.min(wanted, from.get(id) ?? 0);
-    if (taken > 0) from.set(id, from.get(id)! - taken);
-    return taken;
-  };
+  return expand(catalog, item, quantity, choices, inventory).root;
+}
 
-  const visit = (
-    id: string,
-    needed: number,
-    path: string,
-    ancestors: string[],
-    covered: boolean,
-  ): TreeNode => {
-    const isRoot = ancestors.length === 0;
-    const spare = covered || isRoot ? 0 : take(spares, id, needed);
-    const owned = covered || isRoot ? 0 : take(stock, id, needed - spare);
-    const missing = covered ? 0 : needed - spare - owned;
+/** Like `buildTree`, but also dismantles items from the chosen sources for what is missing. */
+export function planCraft(
+  catalog: Catalog,
+  item: string,
+  quantity: number,
+  choices: Choices,
+  inventory: Stock,
+  equipped: Stock,
+  index: SourceIndex,
+  chosen: ChosenSources,
+): Plan {
+  const plain = expand(catalog, item, quantity, choices, inventory);
+  const available: Stock = {};
+  for (const [id, left] of plain.stock) {
+    const free = left - (equipped[id] ?? 0);
+    if (free > 0 && catalog.dismantle[id]) available[id] = free;
+  }
 
-    // Recipes can be circular; stop where an item would need itself.
-    const recipe = ancestors.includes(id)
-      ? undefined
-      : chosenRecipe(catalog, id, isRoot && choices[id] === GATHER ? {} : choices);
-    const childrenCovered = covered || missing === 0;
-    // Covered nodes still show what the full recipe would take.
-    const crafts = recipe ? Math.ceil((childrenCovered ? needed : missing) / recipe.output) : 0;
-    const children =
-      recipe?.ingredients.map((part, i) =>
-        visit(part.item, part.quantity * crafts, `${path}/${i}`, [...ancestors, id], childrenCovered),
-      ) ?? [];
-    if (recipe && !childrenCovered) {
-      const extra = crafts * recipe.output - missing;
-      if (extra > 0) spares.set(id, (spares.get(id) ?? 0) + extra);
+  const sources = (material: string) =>
+    (index.get(material) ?? []).filter((s) => chosen[material]?.includes(s.item));
+  const run = (planned: Counts, extend: boolean) =>
+    expand(catalog, item, quantity, choices, inventory, { planned, available, sources, extend });
+
+  // By-products found late can serve earlier branches, so repeat until nothing is added.
+  let planned: Counts = new Map();
+  let result = run(planned, true);
+  const total = (counts: Counts) => [...counts.values()].reduce((a, b) => a + b, 0);
+  while (total(result.dismantled) > total(planned)) {
+    planned = result.dismantled;
+    result = run(planned, true);
+  }
+
+  // Those by-products may have made some of the dismantling unnecessary.
+  const unmet = (node: TreeNode): number =>
+    (chosen[node.item]?.length ? node.missing : 0) +
+    node.children.reduce((sum, child) => sum + unmet(child), 0);
+  const target = unmet(result.root);
+  for (const [id, count] of planned) {
+    let low = 0;
+    let high = count;
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2);
+      if (unmet(run(new Map(planned).set(id, middle), false).root) <= target) high = middle;
+      else low = middle + 1;
     }
-    return { path, item: id, needed, owned, spare, missing, recipe, children, covered };
-  };
+    planned = new Map(planned).set(id, high);
+  }
 
-  return visit(item, quantity, "0", [], false);
+  return {
+    root: run(planned, false).root,
+    dismantle: [...planned]
+      .filter(([, count]) => count > 0)
+      .map(([item, count]) => ({ item, count })),
+    available,
+  };
 }
 
 /** Everything needed to craft this node right now is in the inventory. */
 export function isReady(node: TreeNode): boolean {
-  return node.missing > 0 && node.children.length > 0 && node.children.every((c) => c.missing === 0);
+  return (
+    node.missing > 0 &&
+    node.children.length > 0 &&
+    node.children.every((c) => c.missing === 0 && c.salvaged === 0)
+  );
 }
 
 /** Totals of the basic resources; branches covered by owned items need nothing. */
@@ -98,9 +226,16 @@ export function shoppingList(root: TreeNode): ShoppingItem[] {
   const visit = (node: TreeNode) => {
     if (node.covered) return;
     if (node.recipe) return node.children.forEach(visit);
-    const total = totals.get(node.item) ?? { item: node.item, needed: 0, owned: 0, missing: 0 };
+    const total = totals.get(node.item) ?? {
+      item: node.item,
+      needed: 0,
+      owned: 0,
+      salvaged: 0,
+      missing: 0,
+    };
     total.needed += node.needed;
     total.owned += node.owned + node.spare;
+    total.salvaged += node.salvaged;
     total.missing += node.missing;
     totals.set(node.item, total);
   };

@@ -5,6 +5,7 @@
 //! records and requiring the known trailer straight after them.
 
 use crate::reader::{Result, slice, u8_at, u16_at, u32_at};
+use serde::Serialize;
 use std::collections::BTreeMap;
 
 const MAX_SIZE: usize = 256 << 20;
@@ -12,7 +13,19 @@ const MAX_SIZE: usize = 256 << 20;
 const SEARCH_WINDOW: usize = 64 << 10;
 const TRAILER: [u8; 6] = [1, 0, 0, 0, 0, 0];
 
-pub type Inventory = BTreeMap<String, u32>;
+#[derive(Serialize, Debug, Default)]
+pub struct Inventory {
+    /// Everything carried, including what is equipped.
+    pub items: BTreeMap<String, u32>,
+    pub equipped: BTreeMap<String, u32>,
+}
+
+struct Record<'a> {
+    name: &'a str,
+    quantity: u16,
+    /// Slot the item is worn in, such as `steelsword`.
+    slot: Option<&'a str>,
+}
 
 pub fn read_inventory(file: &[u8]) -> Result<Inventory> {
     parse(&decompress(file)?)
@@ -98,13 +111,19 @@ fn walk(data: &[u8], names: &[&str], version: u32, at: usize) -> Option<Inventor
         return None;
     }
     let mut pos = at + 2;
-    let mut items = Inventory::new();
+    let mut inventory = Inventory::default();
     for _ in 0..count {
-        let (name, quantity) = read_record(data, names, version, &mut pos)?;
-        let total: &mut u32 = items.entry(name.to_owned()).or_default();
-        *total = total.saturating_add(quantity as u32);
+        let record = read_record(data, names, version, &mut pos)?;
+        let add = |to: &mut BTreeMap<String, u32>| {
+            let total = to.entry(record.name.to_owned()).or_default();
+            *total = total.saturating_add(record.quantity as u32);
+        };
+        add(&mut inventory.items);
+        if record.slot.is_some() {
+            add(&mut inventory.equipped);
+        }
     }
-    (slice(data, pos, TRAILER.len()).ok()? == TRAILER).then_some(items)
+    (slice(data, pos, TRAILER.len()).ok()? == TRAILER).then_some(inventory)
 }
 
 fn read_record<'a>(
@@ -112,7 +131,7 @@ fn read_record<'a>(
     names: &[&'a str],
     version: u32,
     pos: &mut usize,
-) -> Option<(&'a str, u16)> {
+) -> Option<Record<'a>> {
     let mut p = *pos;
     let name = names.get(u16_at(data, p).ok()? as usize).filter(|n| !n.is_empty())?;
     let flags = u16_at(data, p + 4).ok()?;
@@ -134,8 +153,10 @@ fn read_record<'a>(
     p += 2; // item id
     skip_list(&mut p, 9)?; // runes and glyphs
     skip_list(&mut p, 2)?; // oils, crafted abilities
+    let mut slot = None;
     if flags & 0x20 != 0 {
-        p += 2; // category
+        slot = Some(*names.get(u16_at(data, p).ok()? as usize)?);
+        p += 2;
     }
     if flags & 0x4000 != 0 {
         skip_list(&mut p, 2)?; // abilities
@@ -144,7 +165,7 @@ fn read_record<'a>(
         p += 2;
     }
     *pos = p;
-    Some((name, quantity))
+    Some(Record { name, quantity, slot })
 }
 
 #[cfg(test)]
@@ -226,9 +247,11 @@ mod tests {
                 record(2, 3, 0x2f, version),
             ];
             let inv = read_inventory(&save(version, 4, &records)).unwrap();
-            assert_eq!(inv["Coal"], 75);
-            assert_eq!(inv["Bear Armor 3"], 1);
-            assert_eq!(inv["Olgierd Sabre"], 1);
+            assert_eq!(inv.items["Coal"], 75);
+            assert_eq!(inv.items["Bear Armor 3"], 1);
+            assert_eq!(inv.items["Olgierd Sabre"], 1);
+            assert_eq!(inv.equipped.get("Olgierd Sabre"), Some(&1));
+            assert_eq!(inv.equipped.get("Bear Armor 3"), None);
         }
     }
 
@@ -261,10 +284,13 @@ mod tests {
                         let name = path.file_name().unwrap().to_string_lossy().into_owned();
                         match read_inventory(&std::fs::read(path).unwrap()) {
                             Ok(inv) if name == "ManualSave_11b6cd_7ea5f400_5f4b50c.sav" => {
-                                assert_eq!(inv["Crowns"], 14716);
-                                assert_eq!(inv["Leather straps"], 12);
-                                assert_eq!(inv["Dwimeryte ore"], 7);
-                                assert_eq!(inv["Bear Armor 3"], 1);
+                                assert_eq!(inv.items["Crowns"], 14716);
+                                assert_eq!(inv.items["Leather straps"], 12);
+                                assert_eq!(inv.items["Dwimeryte ore"], 7);
+                                assert_eq!(inv.items["Bear Armor 3"], 1);
+                                assert_eq!(inv.equipped["Bear Armor 3"], 1);
+                                assert_eq!(inv.equipped["Olgierd Sabre"], 1);
+                                assert!(!inv.equipped.contains_key("Bear School steel sword 3"));
                             }
                             Ok(_) => {}
                             Err(e) => failed.lock().unwrap().push(format!("{name}: {e}")),

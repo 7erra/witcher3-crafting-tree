@@ -11,7 +11,11 @@
   --owned: #7fc495;
   --ready: #7db8e8;
   --missing: #e8b565;
-  font: 14px/1.45 "Segoe UI", system-ui, sans-serif;
+  --salvaged: #c4a5ec;
+  font:
+    14px/1.45 "Segoe UI",
+    system-ui,
+    sans-serif;
   color: var(--text);
   background: var(--bg);
 }
@@ -209,6 +213,8 @@ header {
 
 /* Connector lines: each child draws its own elbow and the rail down to the next sibling. */
 .tree li li {
+  /* Keeps margins inside, so the rail has no gaps. */
+  display: flow-root;
   position: relative;
   padding-left: 25px;
 }
@@ -246,7 +252,7 @@ header {
 }
 
 .row.striped,
-.shopping tbody tr:nth-child(even) {
+.shopping tbody:nth-of-type(even) {
   background: var(--stripe);
 }
 
@@ -290,8 +296,57 @@ header {
 }
 
 .row.owned .name,
-.shopping .done th {
+.shopping .done .resource-name {
   text-decoration: line-through;
+}
+
+.row.salvaged .quantity,
+.row.salvaged .name,
+.row.salvaged .leaf,
+.row.salvaged .status,
+.shopping .salvaged {
+  color: var(--salvaged);
+}
+
+.row.source .name {
+  font-weight: 400;
+}
+
+.row.title-row .name,
+.row.title-row .source-icon {
+  color: var(--salvaged);
+}
+
+.row.source .status {
+  color: var(--muted);
+}
+
+.row.source.available,
+.row.source.available .status,
+.sources .available {
+  color: var(--owned);
+}
+
+label.row {
+  cursor: pointer;
+}
+
+.source-icon,
+.source-check {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+}
+
+/* Lines up with the numbers in the inputs of the other rows, which leave room for arrows. */
+.stock.fixed {
+  box-sizing: border-box;
+  flex: none;
+  width: 64px;
+  padding: 3px 24px 3px 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .row.ready .status {
@@ -425,6 +480,69 @@ header {
 
 .row.covered .status .icon {
   opacity: 0.45;
+}
+
+.shopping .salvaged .tip {
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+.dismantle {
+  padding: 3px;
+  color: var(--muted);
+  background: none;
+  border-color: transparent;
+}
+
+.dismantle.available {
+  color: var(--salvaged);
+}
+
+.dismantle[aria-expanded="true"] {
+  background: var(--raised);
+  border-color: var(--line);
+}
+
+.resource {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Left-hand buttons: grow the tooltip to the right, inside the panel. */
+.resource .tip::after {
+  right: auto;
+  left: 0;
+}
+
+.sources {
+  display: grid;
+  gap: 6px;
+  margin: 2px 0 8px;
+  padding: 8px 12px;
+  text-align: left;
+  font-weight: 400;
+  color: var(--text);
+  border-left: 2px solid var(--salvaged);
+  background: var(--stripe);
+}
+
+.sources small {
+  margin-left: 6px;
+  color: var(--muted);
+}
+
+.dismantle-plan {
+  display: grid;
+  gap: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.dismantle-plan h2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .credit {

@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
-import { GATHER, isReady, type TreeNode } from "../lib/tree";
+import { listSources, type ListedSource } from "../lib/dismantle";
+import { GATHER, isReady, type Plan, type TreeNode } from "../lib/tree";
 import type { Catalog, Stock } from "../lib/types";
 import { Craftsman, Icon, Level, Tip, ToggleAllIcon, type IconName } from "./Icon";
+import { SourceRows, sourceKeys } from "./SourceRows";
+import type { SourceProps } from "./Sources";
 import { StockInput } from "./StockInput";
 
 export interface StockProps {
@@ -10,16 +13,17 @@ export interface StockProps {
   onStockChange: (item: string, value: number | null) => void;
 }
 
-interface Props extends StockProps {
+interface Props extends StockProps, SourceProps {
   catalog: Catalog;
   root: TreeNode;
+  dismantle: Plan["dismantle"];
   onChoice: (item: string, recipe: string) => void;
 }
 
 type Mode = "auto" | "all" | "none";
 
 export function CraftingTree(props: Props) {
-  const { root } = props;
+  const { root, catalog, sourceIndex, available } = props;
   const [mode, setMode] = useState<Mode>("auto");
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const reset = (next: Mode) => {
@@ -31,17 +35,32 @@ export function CraftingTree(props: Props) {
   const isOpen = (node: TreeNode, depth: number) => {
     if (node.path in toggled) return toggled[node.path];
     if (depth === 0 || mode === "all") return true;
-    return mode === "auto" && depth < 2 && node.missing > 0;
+    return mode === "auto" && depth < 2 && node.missing + node.salvaged > 0;
   };
-  const toggle = (node: TreeNode, open: boolean) =>
-    setToggled((t) => ({ ...t, [node.path]: open }));
+  const toggle = (path: string, open: boolean) => setToggled((t) => ({ ...t, [path]: open }));
+
+  const sourcesOf = (node: TreeNode, depth: number) => {
+    if (depth === 0 || node.missing + node.salvaged === 0) return null;
+    const sources = listSources(catalog, sourceIndex.get(node.item) ?? [], available);
+    return sources.length > 0 ? sources : null;
+  };
 
   // Stripes follow the rows as seen on screen, across nesting levels.
   const striped = new Set<string>();
   let index = 0;
+  const count = (key: string) => {
+    if (index++ % 2 === 1) striped.add(key);
+  };
   const number = (node: TreeNode, depth: number) => {
-    if (index++ % 2 === 1) striped.add(node.path);
-    if (isOpen(node, depth)) node.children.forEach((child) => number(child, depth + 1));
+    const { path } = node;
+    count(path);
+    if (!isOpen(node, depth)) return;
+    node.children.forEach((child) => number(child, depth + 1));
+    const sources = sourcesOf(node, depth);
+    if (sources) {
+      count(sourceKeys.title(path));
+      sources.forEach((s) => count(sourceKeys.source(path, s.item)));
+    }
   };
   number(root, 0);
 
@@ -75,6 +94,7 @@ export function CraftingTree(props: Props) {
           striped={striped}
           isOpen={isOpen}
           toggle={toggle}
+          sourcesOf={sourcesOf}
         />
       </ul>
     </section>
@@ -87,7 +107,9 @@ interface BranchProps extends Props {
   /** Paths of the rows with the alternate background. */
   striped: Set<string>;
   isOpen: (node: TreeNode, depth: number) => boolean;
-  toggle: (node: TreeNode, open: boolean) => void;
+  toggle: (path: string, open: boolean) => void;
+  /** What can be dismantled for a node, or null when there is nothing to offer. */
+  sourcesOf: (node: TreeNode, depth: number) => ListedSource[] | null;
 }
 
 interface Status {
@@ -104,18 +126,23 @@ function status(node: TreeNode, depth: number): Status {
       icon: "cancel",
       label: "Not needed: you own the item it goes into",
     };
-  if (node.missing === 0)
+  if (node.missing === 0 && node.salvaged === 0)
     return {
       className: "owned",
       icon: "check-mark",
       label: node.owned > 0 ? "Owned" : "Left over from another craft",
     };
+  const gained = `${node.salvaged} from dismantling`;
+  if (node.missing === 0 && node.salvaged > 0)
+    return { className: "salvaged", icon: "recycle", label: gained };
   if (isReady(node)) return { className: "ready", icon: "anvil-impact", label: "Can craft now" };
   if (depth === 0) return { className: "missing", icon: "claw-hammer", label: "Missing parts" };
   return {
     className: "missing",
     icon: node.recipe ? "claw-hammer" : "magnifying-glass",
-    label: `${node.missing} ${node.recipe ? "to craft" : "to find"}`,
+    label:
+      `${node.missing} ${node.recipe ? "to craft" : "to find"}` +
+      (node.salvaged > 0 ? `, ${gained}` : ""),
     count: node.missing,
   };
 }
@@ -125,10 +152,13 @@ function Branch(props: BranchProps) {
   const { name } = catalog.items[node.item];
   const { recipe } = node;
   const recipes = catalog.recipes[node.item] ?? [];
-  const open = node.children.length > 0 && isOpen(node, depth);
   const state = status(node, depth);
   // Nothing to decide for owned items; the root is always crafted, so it needs real alternatives.
   const showPicker = node.missing > 0 && recipes.length > (depth === 0 ? 1 : 0);
+
+  const sources = props.sourcesOf(node, depth);
+  const expandable = node.children.length > 0 || sources !== null;
+  const open = expandable && isOpen(node, depth);
 
   const describe = (id: string) =>
     recipes
@@ -142,12 +172,12 @@ function Branch(props: BranchProps) {
         className={`row ${state.className}${props.striped.has(node.path) ? " striped" : ""}`}
         style={{ "--depth": depth } as React.CSSProperties}
       >
-        {node.children.length > 0 ? (
+        {expandable ? (
           <button
             className="toggle"
             aria-expanded={open}
             aria-label={`${open ? "Collapse" : "Expand"} ${name}`}
-            onClick={() => toggle(node, !open)}
+            onClick={() => toggle(node.path, !open)}
           >
             <span aria-hidden>{open ? "−" : "+"}</span>
           </button>
@@ -195,6 +225,17 @@ function Branch(props: BranchProps) {
           {node.children.map((child) => (
             <Branch {...props} key={child.path} node={child} depth={depth + 1} />
           ))}
+          {sources && (
+            <SourceRows
+              sources={sources}
+              path={node.path}
+              depth={depth + 1}
+              chosen={props.chosenSources[node.item] ?? []}
+              planned={(id) => props.dismantle.find((d) => d.item === id)?.count ?? 0}
+              onChange={(source, use) => props.onSourceChange(node.item, source, use)}
+              striped={props.striped}
+            />
+          )}
         </ul>
       )}
     </li>

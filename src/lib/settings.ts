@@ -1,9 +1,10 @@
 import { load } from "@tauri-apps/plugin-store";
-import type { Choices, Stock } from "./types";
+import type { ChosenSources, Choices, Stock } from "./types";
 
 export interface Settings {
   item: string;
   choices: Choices;
+  sources: ChosenSources;
   /** Manual quantities that replace those from the save. */
   overrides: Stock;
   useInventory: boolean;
@@ -17,6 +18,7 @@ export interface Settings {
 export const DEFAULTS: Settings = {
   item: "Bear Armor 4", // Grandmaster Ursine armor
   choices: {},
+  sources: {},
   overrides: {},
   useInventory: true,
   hideComplete: false,

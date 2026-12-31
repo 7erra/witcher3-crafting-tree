@@ -5,8 +5,9 @@ import { CraftingTree } from "./components/CraftingTree";
 import { InventoryBar } from "./components/InventoryBar";
 import { ItemSearch } from "./components/ItemSearch";
 import { ShoppingList } from "./components/ShoppingList";
+import { sourceIndex as buildSourceIndex } from "./lib/dismantle";
 import { DEFAULTS, loadSettings, saveSettings, type Settings } from "./lib/settings";
-import { buildTree, shoppingList } from "./lib/tree";
+import { planCraft, shoppingList } from "./lib/tree";
 import type { Catalog, Stock } from "./lib/types";
 import { useInventory } from "./useInventory";
 
@@ -73,18 +74,20 @@ export default function App() {
 
 function Crafting(props: { catalog: Catalog; settings: Settings; update: Update }) {
   const { catalog, settings, update } = props;
-  const { choices, overrides } = settings;
+  const { choices, overrides, sources } = settings;
   const [quantity, setQuantity] = useState(1);
   const saves = useInventory(settings.savesPath, settings.save);
 
   const item = catalog.recipes[settings.item] ? settings.item : DEFAULTS.item;
   const stock = useMemo<Stock>(
-    () => (settings.useInventory ? { ...saves.inventory, ...overrides } : {}),
+    () => (settings.useInventory ? { ...saves.inventory.items, ...overrides } : {}),
     [settings.useInventory, saves.inventory, overrides],
   );
-  const root = useMemo(
-    () => buildTree(catalog, item, quantity, choices, stock),
-    [catalog, item, quantity, choices, stock],
+  const { equipped } = saves.inventory;
+  const sourceIndex = useMemo(() => buildSourceIndex(catalog), [catalog]);
+  const { root, dismantle, available } = useMemo(
+    () => planCraft(catalog, item, quantity, choices, stock, equipped, sourceIndex, sources),
+    [catalog, item, quantity, choices, stock, equipped, sourceIndex, sources],
   );
   const shopping = useMemo(() => shoppingList(root), [root]);
   const { name } = catalog.items[item];
@@ -98,6 +101,16 @@ function Crafting(props: { catalog: Catalog; settings: Settings; update: Update 
       else next[id] = value;
       // Correcting a quantity only makes sense with the inventory switched on.
       update({ overrides: next, useInventory: true });
+    },
+  };
+
+  const sourceProps = {
+    sourceIndex,
+    available,
+    chosenSources: sources,
+    onSourceChange: (material: string, source: string, use: boolean) => {
+      const others = (sources[material] ?? []).filter((s) => s !== source);
+      update({ sources: { ...sources, [material]: use ? [...others, source] : others } });
     },
   };
 
@@ -147,16 +160,20 @@ function Crafting(props: { catalog: Catalog; settings: Settings; update: Update 
           <CraftingTree
             catalog={catalog}
             root={root}
+            dismantle={dismantle}
             onChoice={(id, recipe) => update({ choices: { ...choices, [id]: recipe } })}
             {...stockProps}
+            {...sourceProps}
           />
         </div>
         <ShoppingList
           catalog={catalog}
           items={shopping}
+          dismantle={dismantle}
           hideComplete={settings.hideComplete}
           onHideComplete={(hideComplete) => update({ hideComplete })}
           {...stockProps}
+          {...sourceProps}
         />
       </main>
       <footer className="credit">

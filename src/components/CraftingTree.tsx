@@ -4,6 +4,7 @@ import { findNode, isReady, isShort, shortfall, type Plan, type TreeNode } from 
 import type { Catalog, Recipe, Stock } from "../lib/types";
 import { AMOUNTS_TITLE, Amounts, USED_ELSEWHERE } from "./Amounts";
 import { Craftsman, Level, ToggleAllIcon } from "./Icon";
+import { Legend } from "./Legend";
 import { SourceRows, sourceKeys, type SourceProps } from "./SourceRows";
 import { Toggle } from "./Toggle";
 
@@ -103,6 +104,7 @@ export function CraftingTree(props: Props) {
         >
           <ToggleAllIcon expand={false} />
         </button>
+        <Legend />
         <span className="spacer" />
         <span className="muted amounts-title">{AMOUNTS_TITLE}</span>
       </div>

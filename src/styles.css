@@ -9,8 +9,8 @@
   --muted: #9aa6ac;
   --accent: #d0564a;
   --owned: #7fc495;
-  --ready: #7db8e8;
-  --missing: #ecc94b;
+  --obtainable: #7db8e8;
+  --warning: #ecc94b;
   --unobtainable: #f07f77;
   --salvaged: #c4a5ec;
   font:
@@ -66,7 +66,7 @@ select:hover:enabled {
 }
 
 :focus-visible {
-  outline: 2px solid var(--ready);
+  outline: 2px solid var(--obtainable);
   outline-offset: 1px;
 }
 
@@ -87,7 +87,7 @@ input[type="number"] {
 }
 
 .error {
-  color: var(--missing);
+  color: var(--warning);
 }
 
 .check {
@@ -213,6 +213,38 @@ header {
   margin: 12px 0;
 }
 
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-left: 8px;
+  font-size: 12px;
+}
+
+.tree-tools .legend .tip {
+  padding: 0;
+}
+
+.legend .tip::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.legend .owned {
+  color: var(--owned);
+}
+
+.legend .obtainable {
+  color: var(--obtainable);
+}
+
+.legend .unobtainable {
+  color: var(--unobtainable);
+}
+
 /* Connector lines: each child draws its own elbow and the rail down to the next sibling. */
 .tree li li {
   /* Keeps margins inside, so the rail has no gaps. */
@@ -283,7 +315,7 @@ header {
 
 .row.obtainable .amounts,
 .row.obtainable .name {
-  color: var(--missing);
+  color: var(--obtainable);
 }
 
 .row.owned .leaf {
@@ -343,10 +375,6 @@ label.row {
 
 .to-find {
   color: var(--unobtainable);
-}
-
-.row.ready .amounts {
-  color: var(--ready);
 }
 
 .row.covered {
